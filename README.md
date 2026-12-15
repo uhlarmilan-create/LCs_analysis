@@ -4,7 +4,7 @@
 eclipsing‑binary models, times of minima and O−C diagrams, with data from your own telescope or from
 TESS, Kepler, ZTF, ASAS‑SN and other surveys.
 
-Version **0.19.0** · Python · PySide6 (Qt) + pyqtgraph · user interface in **Czech and English**
+Version **0.19.0** · Python · PySide6 (Qt) + pyqtgraph · user interface in **Czech and English** · [MIT License](LICENSE)
 
 📘 **User handbook (Czech):** [PDF](docs/LCs_analysis_Handbook_CZ.pdf) ·
 [HTML (single file, download and open)](docs/LCs_analysis_Handbook_CZ.html) ·
@@ -118,6 +118,11 @@ Zásady programu:
 3. Více metod, jedno rozhodnutí (křížová validace a BIC).
 4. Fyzikální modely místo desítek harmonických.
 5. Čas je vždy BJD_TDB, převody jsou automatické.
+
+## License
+
+Open source under the [MIT License](LICENSE) – free to use, modify and share.
+Open source pod licencí MIT – volně k použití, úpravám i šíření.
 
 ## Author
 
