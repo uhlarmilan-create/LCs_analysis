@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+*.lcaproj
+_zaloha*/
+docs/handbook_src/node_modules/
+docs/handbook_src/out/
+.DS_Store
+Thumbs.db
