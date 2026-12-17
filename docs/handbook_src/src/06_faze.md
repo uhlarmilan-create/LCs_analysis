@@ -34,7 +34,8 @@ $T_0$ je okamžik primárního minima (u zákrytových dvojhvězd) nebo maxima (
 | **odečíst ostatní frekvence (…)** | skryté | Objeví se po „Fáze vybrané“ na kartě Frekvence nebo „Zložka → fázový diagram“ v Rozkladu: ve fázi je jen vybraná frekvence, ostatní jsou odečtené. Odškrtnutím se vrátí původní data. |
 | **Graf reziduí** | zapnuto | Pod diagramem zobrazí rezidua modelu. |
 | **Rezidua jako nová sada** | – | Uloží rezidua (data − model) jako novou sadu pro další periodogram. |
-| **Zarovnat úseky (posun + škála)** | – | Pro každý úsek najde posun a škálu amplitudy vůči společnému modelu (jiná kontaminace, systematika). Skutečnou změnu tvaru hvězdy neodstraní. Lze vrátit Ctrl+Z. |
+| **Zarovnat sady** | – | Jedním klikem zarovná všechny zahrnuté sady na společný model ve fázi **s plynulým trendem v čase a plynulou škálou amplitudy** (5.7). Křivky ze všech sektorů a oběhů pak leží na jedné čáře, i když hladina TESS „plave“. Bez dialogu, lze vrátit Ctrl+Z. |
+| **Zarovnat (model + trend v čase)** | – | Objeví se u varování pod grafem, když se hladina nebo tvar mezi cykly či úseky liší víc, než dovoluje šum. Dělá totéž co *Zarovnat sady*. Skutečnou změnu tvaru hvězdy neodstraní. Lze vrátit Ctrl+Z. |
 | Klik na bod | – | Otevře Inspektor bodu (fáze, E, reziduum, nejbližší minimum). |
 
 <figure><img src="img/A09_faze_polovina.png"><figcaption>Obr. 7.2 – Stejná data s P ÷ 2 = 1.39 d: primární a sekundární minimum se překrývají – rozdílné hloubky dávají „dvě vrstvy“ dna. Takto vypadá nejčastější chyba u zákrytových dvojhvězd.</figcaption></figure>
@@ -51,7 +52,7 @@ $T_0$ je okamžik primárního minima (u zákrytových dvojhvězd) nebo maxima (
 - **Jemné ladění P:** pro vizuální kontrolu a výuku. Přesnou periodu dá fit (Model zákrytů, O−C), ne posuvník.
 - **Barvy podle úseku / času:** odhalí, že se tvar mění (skvrny) nebo že se minimum postupně posouvá (špatná perioda, změna periody) – jedna barva by to skryla.
 - **Model po úsecích:** jen když se tvar opravdu mění (skvrny, MN Boo). Jinak zbytečně zvyšuje počet parametrů a ztrácíte společnou informaci.
-- **Zarovnat úseky:** pro systematiku zpracování (jiná hladina jedné orbity, XY Cet). Skutečnou změnu hvězdy tím neschovávejte.
+- **Zarovnat sady / Zarovnat (model + trend):** pro systematiku zpracování – jiná hladina orbity (XY Cet) nebo hladina, která „plave“ mezi vypínáními motorků TESS (AH Cep). Skutečnou změnu hvězdy tím neschovávejte; když varování zůstane i po zarovnání, hvězda se opravdu mění.
 - **Rezidua jako nová sada:** pro hledání druhé periody. U dvojhvězdy s pulzacemi je ale lepší Rozklad – rezidua po Fourierově modelu zákrytů obsahují zbytky zvonění.
 
 </div>

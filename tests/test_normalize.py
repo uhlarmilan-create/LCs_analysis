@@ -80,3 +80,71 @@ def test_parallel_equals_serial():
         methods.PAR_MIN_ELEMS = old; parallel.set_workers(None); parallel.shutdown()
     assert np.allclose(a, c) and np.allclose(b1, b2)
     assert abs(freq[np.argmin(c)] - 1.7) < 0.02
+
+
+# ---------------------------------------------------------------- v0.19.2: trend v čase (TESS systematika)
+def _tess_drift(seed=3):
+    """Dva „sektory“ 2-min dát s hladinou plávajúcou medzi momentum dumps (skoky v medzerách 0.2 d)."""
+    rng = np.random.default_rng(seed)
+    t = np.arange(T0, T0 + 26, 2 / 1440)
+    t = t[~(((t - T0) % 6.5) < 0.2)]                      # medzery po ~6.5 d
+    t2 = t + 27.0
+    tr = []
+    for tt in (t, t2):
+        seg = np.floor((tt - T0) % 27.0 / 6.5)
+        x = ((tt - T0) % 27.0) % 6.5 / 6.5
+        tr.append(-0.06 * x ** 3 + 0.02 * np.sin(seg) + 0.01 * np.sin(2 * np.pi * (tt - T0) / 11.0))
+    ys = [eb_mag(tt) + d + rng.normal(0, 0.002, len(tt)) for tt, d in zip((t, t2), tr)]
+    return [t, t2], ys, tr
+
+
+def test_trend_align_removes_drift_keeps_eclipses():
+    ts, ys, tr = _tess_drift()
+    A0 = N.model_align(ts, ys, None, P, ref=0)
+    A = N.model_align(ts, ys, None, P, ref=0, trend="auto")
+    assert A0.rms > 0.01                                  # bez trendu: pásy nad sebou
+    assert A.rms < 0.0035 and A.trend_step >= P - 1e-9
+    # opravené dáta = pôvodná krivka + jedna konštanta
+    for i in range(2):
+        diff = ys[i] + A.offsets[i] - eb_mag(ts[i])
+        assert np.std(diff) < 0.003
+    # hĺbka zákrytu zachovaná (trend nesmie „zjesť“ zákryt)
+    t = np.concatenate(ts); y = np.concatenate([ys[i] + A.offsets[i] for i in range(2)])
+    ph = np.mod((t - T0) / P + 0.5, 1) - 0.5
+    depth = np.median(y[np.abs(ph) < 0.003]) - np.median(y[np.abs(ph - 0.25) < 0.02])
+    true = eb_mag(np.array([T0]))[0] - eb_mag(np.array([T0 + 0.25 * P]))[0]
+    assert abs(depth - true) < 0.005
+
+
+def test_trend_align_clean_data_untouched():
+    rng = np.random.default_rng(5)
+    t = np.arange(T0, T0 + 25, 10 / 1440)
+    y = eb_mag(t) + rng.normal(0, 0.001, len(t))
+    A = N.model_align([t], [y], None, P, trend="auto")
+    assert np.ptp(A.offsets[0]) < 0.003
+    assert N.level_drift(t, y, P) == 0.0
+
+
+def test_level_drift_detects_tess_bands():
+    ts, ys, _ = _tess_drift()
+    assert N.level_drift(np.concatenate(ts), np.concatenate(ys), P) > 0.005
+
+
+def test_trend_ground_nights_equal_offsets():
+    """Pri pozemných nociach (kratších než P) je trend len posun každej noci – ako per_segment."""
+    ts, ys, o3 = _sets()
+    A = N.model_align(ts, ys, None, P, ref=0, trend="auto")
+    assert np.max(np.abs(A.offsets[2] + o3 - np.median(A.offsets[2] + o3))) < 0.01
+
+
+def test_trend_scale_smooth_amplitude():
+    """Amplitúda sa mení plynulo v čase (±5 %) – trend so škálou ju vyrovná, bez škály ostane rozptyl v minimách."""
+    ts, ys, tr = _tess_drift(seed=7)
+    amp = [1.0 + 0.05 * np.sin(2 * np.pi * (tt - T0) / 15.0) for tt in ts]
+    rng = np.random.default_rng(8)
+    ys = [eb_mag(tt) * a + d + rng.normal(0, 0.002, len(tt)) for tt, a, d in zip(ts, amp, tr)]
+    A1 = N.model_align(ts, ys, None, P, ref=0, trend="auto")
+    A2 = N.model_align(ts, ys, None, P, ref=0, trend="auto", scale=True)
+    assert A2.rms < 0.8 * A1.rms and A2.rms < 0.003
+    a = np.concatenate(A2.scale_pts); at = np.concatenate(amp)
+    assert np.corrcoef(a, at)[0, 1] > 0.9

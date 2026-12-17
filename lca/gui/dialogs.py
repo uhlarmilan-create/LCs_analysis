@@ -275,17 +275,29 @@ class TimeConvertDialog(_Tips, QDialog, _ApplyToMixin):
 
 
 class NormalizeDialog(_Tips, QDialog):
-    """Zjednotenie nulových bodov sád (medián ako lightkurve, alebo spoločný fázový model ako STEP)."""
+    """Zjednotenie nulových bodov sád (medián ako lightkurve, spoločný fázový model, alebo model + trend v čase)."""
     def __init__(self, names, ref, has_period, parent=None):
         super().__init__(parent); self.setWindowTitle(tr("normalize"))
         f = QFormLayout(self)
         self.m_med = QRadioButton(tr("nm_median")); self.m_mod = QRadioButton(tr("nm_model"))
-        (self.m_mod if has_period else self.m_med).setChecked(True); self.m_mod.setEnabled(has_period)
-        f.addRow(self.m_med); f.addRow(self.m_mod)
+        self.m_trend = QRadioButton(tr("nm_trend"))
+        (self.m_trend if has_period else self.m_med).setChecked(True)
+        self.m_mod.setEnabled(has_period); self.m_trend.setEnabled(has_period)
+        f.addRow(self.m_med); f.addRow(self.m_mod); f.addRow(self.m_trend)
         self.ref = QComboBox(); self.ref.addItems(names); self.ref.setCurrentIndex(ref)
         f.addRow(tr("nm_ref"), self.ref)
         self.seg = QCheckBox(tr("nm_segments")); f.addRow(self.seg)
-        self.gap = _dspin(0.5, 0.01, 1000, 2, 0.1); f.addRow(tr("nm_gap"), self.gap)
-        self.scale = QCheckBox(tr("nm_scale")); self.scale.setEnabled(has_period); f.addRow(self.scale)
-        self.m_med.toggled.connect(lambda on: self.scale.setEnabled(not on and has_period))
+        self.gap = _dspin(0.5, 0.01, 1000, 2, 0.1); f.addRow(tr("nm_seg_gap"), self.gap)
+        self.step = _dspin(0.0, 0.0, 100, 2, 0.5); f.addRow(tr("nm_trend_step"), self.step)
+        self.bgap = _dspin(0.1, 0.01, 100, 2, 0.05); f.addRow(tr("nm_break_gap"), self.bgap)
+        self.scale = QCheckBox(tr("nm_scale")); self.scale.setChecked(has_period); f.addRow(self.scale)
+
+        def sync(*_):
+            tr_on = self.m_trend.isChecked()
+            self.seg.setEnabled(not tr_on); self.gap.setEnabled(not tr_on)
+            self.step.setEnabled(tr_on); self.bgap.setEnabled(tr_on)
+            self.scale.setEnabled(has_period and not self.m_med.isChecked())
+        for r in (self.m_med, self.m_mod, self.m_trend):
+            r.toggled.connect(sync)
+        sync()
         f.addRow(_buttons(self))

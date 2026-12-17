@@ -382,7 +382,8 @@ class MainWindow(QMainWindow):
         self.cb_resplot = QCheckBox(tr("show_resid")); self.cb_resplot.setChecked(True)
         self.cb_resplot.toggled.connect(lambda on: (self.res_plot.setVisible(on), self._refresh_phase_plot()))
         b = QPushButton(tr("resid_set")); b.clicked.connect(self._phase_resid_set)
-        for wdg in (self.cb_sub, self.cb_adj, self.cb_resplot, b):
+        b_al = QPushButton(tr("ph_align")); b_al.clicked.connect(self.align_sets_trend)
+        for wdg in (self.cb_sub, self.cb_adj, self.cb_resplot, b, b_al):
             h2.addWidget(wdg)
         v.addLayout(h2)
         self.lbl_phase = QLabel(""); self.lbl_phase.setTextInteractionFlags(Qt.TextSelectableByMouse)
@@ -409,7 +410,13 @@ class MainWindow(QMainWindow):
         self.lbl_shape.hide(); self.b_shape_fix.hide()
         try:
             from ..core import spline as spl
+            from ..core import normalize as nz
             t, y, e, _ = self.project.combined()
+            drift = nz.level_drift(t, y, P)
+            if drift > 0.003:
+                self.lbl_shape.setText(tr("ph_level_warn", d=drift * 1000))
+                self.lbl_shape.show(); self.b_shape_fix.show()
+                return
             segs = [s for s in self._segments_combined(t) if len(s) > 60 and np.ptp(t[s]) > 1.5 * P]
             if len(segs) < 2 or len(t) < 200:
                 return
@@ -430,7 +437,7 @@ class MainWindow(QMainWindow):
             return
         from ..core import normalize as nz
         ref = nz.choose_reference([d.n_active for d in sets])
-        self.apply_normalization(sets, ref, True, True, self.SEG_GAP, True)
+        self.apply_normalization(sets, ref, True, False, self.SEG_GAP, True, trend="auto")
         self.c_colors.setCurrentIndex(self.c_colors.findData("segment"))
         self._check_shape(self.s_period.value())
         if self.lbl_shape.isVisible():
@@ -1118,23 +1125,45 @@ class MainWindow(QMainWindow):
         dlg = dialogs.NormalizeDialog([d.name for d in sets], ref, has_p, self)
         if not dlg.exec():
             return
-        self.apply_normalization(sets, dlg.ref.currentIndex(), dlg.m_mod.isChecked() and has_p,
-                                 dlg.seg.isChecked(), dlg.gap.value(), dlg.scale.isChecked())
+        trend = None
+        if dlg.m_trend.isChecked() and has_p:
+            trend = "auto" if dlg.step.value() <= 0 else dlg.step.value() * self.s_period.value()
+        self.apply_normalization(sets, dlg.ref.currentIndex(), (dlg.m_mod.isChecked() or trend is not None) and has_p,
+                                 dlg.seg.isChecked() and trend is None, dlg.gap.value(), dlg.scale.isChecked(),
+                                 trend=trend, break_gap=dlg.bgap.value())
 
-    def apply_normalization(self, sets, ref, use_model, per_segment, gap, scale):
+    def align_sets_trend(self):
+        """Jedno kliknutie vo fázovom diagrame: všetky zahrnuté sady na spoločný model + trend v čase."""
+        if not self._need_data():
+            return
+        sets = [d for d in self.project.datasets if d.include and d.n_active > 3]
+        if not sets or not self.period or self.s_period.value() <= 0:
+            self.statusBar().showMessage(tr("eb_need_period"), 6000)
+            return
         from ..core import normalize as nz
+        ref = nz.choose_reference([d.n_active for d in sets])
+        self.apply_normalization(sets, ref, True, False, self.SEG_GAP, True, trend="auto")
+        self._check_shape(self.s_period.value())
+
+    def apply_normalization(self, sets, ref, use_model, per_segment, gap, scale, trend=None, break_gap=0.1):
+        from ..core import normalize as nz
+        from PySide6.QtWidgets import QApplication
         ts = [d.t_eff[d.active] for d in sets]
         ys = [nz.to_mag(d.y_eff[d.active], d.value_kind) for d in sets]
         es = [None if d.e is None else d.e[d.active] for d in sets]
         if any(e is None for e in es):
             es = None
         try:
+            QApplication.setOverrideCursor(Qt.WaitCursor)
             if use_model:
-                A = nz.model_align(ts, ys, es, self.s_period.value(), ref, per_segment, gap, scale)
+                A = nz.model_align(ts, ys, es, self.s_period.value(), ref, per_segment, gap, scale,
+                                   trend=trend, break_gap=break_gap)
             else:
                 A = nz.median_align(ts, ys, ref, per_segment, gap)
         except Exception as ex:  # noqa: BLE001
+            QApplication.restoreOverrideCursor()
             self._err(ex); return
+        QApplication.restoreOverrideCursor()
         msg = []
         for i, d in enumerate(sets):
             ta = ts[i]; oa = A.offsets[i]
@@ -1165,13 +1194,20 @@ class MainWindow(QMainWindow):
                     d.e = d.e / sc
                 usc = np.unique(np.round(sc, 3))
                 d.history.append(f"normalizácia: posun {np.mean(off):+.4f} mag" +
-                                 (" po úsekoch" if not const else "") +
-                                 (f", škála {', '.join(f'{x:.3f}' for x in usc)}" if not noscale else ""))
-            usc = np.unique(np.round(sc, 3))
-            msg.append(f"{d.name}: {np.mean(off):+.4f}" + ("" if noscale else " ×" + "/".join(f"{x:.2f}" for x in usc)))
+                                 ((f" trend v čase (uzly {A.trend_step:.2f} d)" if trend is not None else " po úsekoch")
+                                  if not const else "") +
+                                 ((f", škála {', '.join(f'{x:.3f}' for x in usc)}" if len(usc) <= 6 else
+                                   f", škála {usc.min():.3f}–{usc.max():.3f} (plynulá v čase)") if not noscale else ""))
+            usc = np.unique(np.round(sc, 2))
+            msg.append(f"{d.name}: {np.mean(off):+.4f}" + ("" if noscale else (
+                " ×" + "/".join(f"{x:.2f}" for x in usc) if len(usc) <= 4 else f" ×{usc.min():.2f}–{usc.max():.2f}")))
         self._changed()
-        self.statusBar().showMessage(tr("nm_done") + "  " + "; ".join(msg[:6]) +
-                                     (f"  ({A.basis}, {A.nharm})" if use_model else ""), 10000)
+        if use_model and trend is not None:
+            self.statusBar().showMessage(tr("nm_done_trend", s=A.trend_step or 0.0, r0=A.rms_before * 1000,
+                                            r1=A.rms * 1000) + f"  ({A.basis}, {A.nharm})", 15000)
+        else:
+            self.statusBar().showMessage(tr("nm_done") + "  " + "; ".join(msg[:6]) +
+                                         (f"  ({A.basis}, {A.nharm})" if use_model else ""), 10000)
 
     def set_cpu_workers(self):
         from PySide6.QtWidgets import QInputDialog

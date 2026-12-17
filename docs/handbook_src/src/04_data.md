@@ -227,18 +227,21 @@ kde $s$ je rozptyl bodů v binu. Binování zrychlí výpočty u dlouhých řad 
 
 </div>
 
-<figure><img src="img/D07_normalizace.png" style="max-width:400px"><figcaption>Obr. 5.7 – Dialog Normalizovat / zarovnat sady.</figcaption></figure>
+<figure><img src="img/D07_normalizace.png" style="max-width:480px"><figcaption>Obr. 5.7 – Dialog Normalizovat / zarovnat sady.</figcaption></figure>
 
 Různé přístroje, filtry a sektory TESS mají různé nulové body; bez zarovnání by se křivky ve fázi nepřekrývaly.
 
 | Prvek | Výchozí | Co dělá |
 |---|---|---|
 | **Medián (posun hladiny, jako lightkurve)** | – | Každá sada se posune tak, aby měla stejný medián jako referenční. Rychlé, ale zkreslené, pokud sada pokrývá jen část fáze (např. jen zákryt). |
-| **Podle společného modelu ve fázi (potřebuje periodu)** | zapnuto, je‑li perioda | Společná fázová křivka (Fourier nebo spline podle BIC) + posun každé sady, robustně (Huberovy váhy). Správné i při různém pokrytí fáze. |
+| **Podle společného modelu ve fázi (potřebuje periodu)** | – | Společná fázová křivka (Fourier nebo spline podle BIC) + posun každé sady, robustně (Huberovy váhy). Správné i při různém pokrytí fáze. |
+| **Společný model + plynulý trend v čase** | zapnuto, je‑li perioda | Jako předchozí, ale místo jednoho posunu na sadu se fituje plynulý trend $\Delta m(t)$ (kubický spline v čase, zvlášť pro každý úsek mezi mezerami). Doporučeno pro TESS a víc sektorů. |
+| **Rozestup uzlů trendu [× P]** | 0 = automaticky | Jak rychle se smí trend měnit. Automaticky vybere BIC z 1; 1,5; 2; 3; 5 × P (nebo jen posun úseku), při aspoň 10 cyklech i z 0,5 a 0,75 × P. Ručně nejméně 0,5 × P. |
+| **Trend smí skočit v mezeře delší než [d]** | 0.1 | V mezeře delší než tato hodnota může hladina skočit (TESS: vypnutí motorků ~0,2 d; u pozemních dat každá noc). |
 | **Referenční sada** | největší | Sada, jejíž hladina zůstane beze změny. |
 | **Zvlášť pro každý úsek (sektor, noc)** | vypnuto | Posun se určí pro každý souvislý úsek zvlášť (noci s jinou extinkcí, orbity TESS). |
-| **Mezera mezi úseky [d]** | 0.5 | Mezera, která odděluje úseky. |
-| **Odhadnout i škálu amplitudy (jiný filtr)** | vypnuto | Kromě posunu i násobek amplitudy – jiný filtr nebo kontaminace má jinou hloubku zákrytu. Jen při dobrém pokrytí fáze. |
+| **Mezera mezi úseky [d]** | 0.5 | Mezera, která odděluje úseky (jen pro režim bez trendu). |
+| **Odhadnout i škálu amplitudy (jiný filtr)** | zapnuto, je‑li perioda | Kromě posunu i násobek amplitudy – jiný filtr nebo kontaminace má jinou hloubku zákrytu. Jen při dobrém pokrytí fáze. V režimu s trendem je škála plynulá v čase. |
 
 Model pro bod $i$ sady $s$:
 
@@ -247,6 +250,16 @@ m_i = a_s\,M(\varphi_i) + \Delta m_s + \varepsilon_i,\qquad \varphi_i = \operato
 $$
 
 kde $M$ je společná fázová křivka, $a_s$ škála amplitudy (1 pro referenční sadu nebo bez volby škály) a $\Delta m_s$ posun sady. Parametry se hledají iterativně s Huberovými vahami $w_i = \min(1,\,3\sigma_\mathrm{rob}/\lvert r_i\rvert)$, takže jednotlivé špatné body výsledek nezkreslí. Stažená data z přehlídek se zarovnají na největší sadu automaticky (volba na kartě Hvězda).
+
+**Trend v čase.** U jasných (saturovaných) hvězd v TESS SPOC hladina „plave“: mezi dvěma vypínáními motorků (momentum dumps, mezery ~0,2 d po 3–7 dnech) pomalu stoupá nebo klesá o několik setin magnitudy a v mezeře skočí. Ve fázovém diagramu pak každý oběh leží o kus výš nebo níž a křivky tvoří pásy – žádný posun celé sady ani sektoru to nespraví. Režim s trendem nahradí konstantu $\Delta m_s$ funkcí času:
+
+$$
+m_i = a(t_i)\,M(\varphi_i) + \sum_k c_{s,k}\,B_k(t_i) + \varepsilon_i ,
+$$
+
+kde $B_k$ jsou kubické B-spliny v čase s uzly po $h$ (obvykle $h \ge P$, viz níže), zvlášť pro každý úsek mezi mezerami delšími než zvolená hodnota (v mezeře smí trend skočit). Se zapnutou škálou amplitudy je i škála plynulá funkce času, $a(t) = \sum_k d_{s,k}\,B'_k(t)$ s řidšími uzly ($h' \ge 2P$), normovaná na průměr 1 v referenční sadě: chyba odečtení pozadí nebo únik toku z apertury mění v magnitudách nejen hladinu, ale i hloubku zákrytů. Úsek, který nepokrývá dost fáze, má škálu 1. Hladina referenční sady se zachová (vážený průměr jejího trendu = 0).
+
+Proč uzly ne hustší než periodu: periodický kubický spline s uzlem jednou za periodu je jen konstanta (spojitost hodnoty, 1. a 2. derivace na hranicích periody vynutí nulové derivace). Trend proto nemůže napodobit zákryty ani jiný periodický signál – tvar křivky nese jen společný model $M$ a hloubky minim zůstanou zachované. Rozestup vybere BIC z $h \in \{1;\,1{,}5;\,2;\,3;\,5\}\,P$ nebo jen posun úseku. Když data pokrývají aspoň 10 cyklů, smí BIC vybrat i $h = 0{,}5\,P$ nebo $0{,}75\,P$ (rychlé náběhy před vypnutím motorků): uzly v jednotlivých úsecích nejsou sladěné s fází a společný model je určený z mnoha cyklů, takže trend tvar křivky nenapodobí – u AH Cep je hloubka sekundárního minima 0,282–0,284 mag pro $h$ od 0,3 do 1 $P$. U velkých souborů se výběr dělá na proředěných datech (nejvýš 15 000 bodů) a konečný fit na všech.
 
 
 <div class="why">
@@ -257,9 +270,15 @@ kde $M$ je společná fázová křivka, $a_s$ škála amplitudy (1 pro referenč
 - **Proč model ve fázi a ne medián:** medián závisí na tom, jakou část fáze sada pokrývá. Noc, která zachytila hlavně zákryt, má medián tmavší, a posun mediánem by ji zvedl – zákryt by byl mělčí a čas minima zkreslený. Společný model porovnává sady **ve stejné fázi**, takže na pokrytí nezáleží.
 - **Kdy medián:** jen když ještě neznáte periodu (první náhled), nebo když každá sada pokrývá celou fázi mnohokrát (dlouhé sektory TESS).
 - **Zvlášť pro každý úsek:** noci s jinou extinkcí, orbity TESS s jiným nulovým bodem.
-- **Škála amplitudy:** jen pro jiný filtr nebo jinou kontaminaci (QLP vs SPOC). Při slabém pokrytí fáze se posun a škála navzájem zastupují (degenerace) a výsledek je nestabilní – proto je volba vypnutá.
+- **Trend v čase:** když křivky jednotlivých oběhů leží ve fázi v pásech nad sebou (TESS SPOC u jasných hvězd, náběh na začátku orbity, víc sektorů za sebou). U pozemních nocí kratších než perioda je trend jen posun každé noci – výsledek je stejný jako „Zvlášť pro každý úsek“. Pozor: trend odstraní i skutečnou pomalou změnu jasnosti hvězdy (dlouhoperiodickou proměnnost třetí složky); tu hledejte v původních datech.
+- **Zkontrolujte periodu po zarovnání:** u sektorů vzdálených roky musí být perioda přesná na ~10⁻⁵ d, jinak se minima rozjedou do stran (trend to nespraví, mění jen hladinu). Po zarovnání spusťte periodogram znovu – bez systematiky je perioda přesnější – a zarovnejte ještě jednou.
+- **Škála amplitudy:** jen pro jiný filtr nebo jinou kontaminaci (QLP vs SPOC). Při slabém pokrytí fáze se posun a škála navzájem zastupují (degenerace) a výsledek je nestabilní – proto program škálu takového úseku nechá na 1. Skutečnou změnu hloubky zákrytu (třetí světlo, apsidy) škála schová – pro studium hloubky ji vypněte.
 
 </div>
+
+<div class="ex"><b>Příklad – AH Cep, TESS SPOC sektory 84 a 85.</b> Hvězda má T = 6,7 mag a je saturovaná; hladina mezi vypínáními motorků kolísá až o 0,1 mag. Se společným modelem a posunem sady zůstane rms 25 mmag a ve fázi je ~30 pásů nad sebou. Se společným modelem a trendem (BIC vybere uzly po 0,5 × P = 0,89 d) klesne rms na 4,3 mmag a všechny oběhy leží na jedné křivce; se škálou amplitudy v čase (před vypnutím motorků je hloubka zákrytu až o 8 % menší) 3,5 mmag a sedí i minima (obr. 5.9). Se všemi šesti sektory (s57, s58, s77, s78, s84, s85) dá trend s periodou 1,77474 d rms 4,9 mmag; s periodou 1,774582 d (určenou ze dvou sektorů) se minima rozjedou – perioda musí být přesná.</div>
+
+<figure><img src="img/D08_zarovnani_trend.png"><figcaption>Obr. 5.9 – AH Cep, TESS SPOC s84 + s85: nahoře před zarovnáním (hladina „plave“, oběhy v pásech, varování pod grafem), dole po tlačítku Zarovnat sady (model + trend + škála v čase).</figcaption></figure>
 
 <div class="ex"><b>Příklad – BO CVn, jedna noc z VYVARu.</b> Soubor se 123 body (60 s, filtr Clear) se načte s rozpoznaným BJD<sub>TDB</sub>; trend ani normalizace nejsou potřeba, minimum je celé uprostřed noci (obr. 5.8).</div>
 
