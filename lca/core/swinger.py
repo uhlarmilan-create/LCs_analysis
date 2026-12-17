@@ -16,20 +16,35 @@ import numpy as np
 from . import timesys
 
 ACCEPTED_TS = ("BJD_TDB", "HJD_UTC", "JD_UTC")      # časové systémy, ktoré SWINGERsim prečíta
-SW_BANDS = ("U", "B", "V", "R", "I", "TESS", "Gaia_G", "Gaia_BP", "Gaia_RP")   # filtre SWINGERsim (R, I = Cousins)
+SW_BANDS = ("U", "B", "V", "R", "I", "TESS", "Gaia_G", "Gaia_BP", "Gaia_RP", "Kepler",     # filtre SWINGERsim
+            "SDSS_u", "SDSS_g", "SDSS_r", "SDSS_i", "SDSS_z", "PS_g", "PS_r", "PS_i", "PS_z", "PS_y")   # (R, I = Cousins)
 SUB_STEP_MIN = 2.0          # najdlhší krok bodov modelu vo vnútri expozície [min] → n_sub
 
 
 def sw_band(band, source=""):
     """Filter sady → filter SWINGERsim, alebo None (SWINGERsim ho nepozná). Jednopísmenové názvy
-    rozlišujú veľkosť písmen: U B V R I = Johnson-Cousins, malé u g r i z = Sloan (nie sú v SWINGERsim).
-    G / BP / RP sú Gaia len pri zdroji Gaia (alebo s predponou Gaia)."""
+    rozlišujú veľkosť písmen: U B V R I = Johnson-Cousins; malé u g r i z y sú SDSS alebo Pan-STARRS len
+    pri takom zdroji (inak ZTF, ASAS-SN … – iné filtre, SWINGERsim ich nemá). G / BP / RP sú Gaia len pri
+    zdroji Gaia (alebo s predponou Gaia). Kp (Kepler) aj podľa zdroja Kepler. Filtre Kepler, SDSS
+    a Pan-STARRS má SWINGERsim od zavedenia atmosfér MIST (stellar_model.atmosphere)."""
     b = str(band or "").strip()
     if b in ("U", "B", "V", "R", "I"):
         return b
     u = b.upper().replace(" ", "").replace("_", "").replace("-", "")
     if u in ("TESS", "T"):
         return "TESS"
+    src = str(source or "").upper().replace(" ", "").replace("-", "")
+    if u in ("KP", "KEPLER", "KEPLERKP") or (u in ("", "LC", "SC") and "KEPLER" in src):
+        return "Kepler"
+    for pre, name in (("SDSS", "SDSS_"), ("PS1", "PS_"), ("PS", "PS_"), ("PANSTARRS", "PS_")):
+        if u.startswith(pre) and len(u) == len(pre) + 1:
+            b = u[-1].lower()
+            if b in ("ugriz" if name == "SDSS_" else "grizy"):
+                return name + b
+    if len(b) == 1 and b in "ugriz" and "SDSS" in src:
+        return "SDSS_" + b
+    if len(b) == 1 and b in "grizy" and ("PANSTARRS" in src or "PS1" in src):
+        return "PS_" + b
     if u in ("RC", "RCOUSINS", "COUSINSR"):
         return "R"
     if u in ("IC", "ICOUSINS", "COUSINSI"):
@@ -64,9 +79,21 @@ def to_bjd(t, ts, ra=None, dec=None):
         raise ValueError(f"time system {ts}: needs coordinates for BJD_TDB")
 
 
+def file_time_system(path):
+    """Časový systém tabuľky miním z hlavičky `# time_system:` (None, ak chýba)."""
+    with open(path, encoding="utf-8") as fh:
+        for line in fh:
+            if line.startswith("# time_system:"):
+                return line.split(":", 1)[1].strip()
+            if not line.startswith("#"):
+                break
+    return None
+
+
 def write_minima(path, mins, pair="A", time_system="BJD_TDB", ra=None, dec=None, star="", append=False):
     """Zapíše použité minimá (MinTime.use) ako tabuľku fit.minima. append=True pridá riadky do
-    existujúceho súboru (napr. pár B z iného projektu). Vracia (počet zapísaných, počet bez chyby)."""
+    existujúceho súboru (napr. pár B z iného projektu). Vracia (počet zapísaných, počet bez chyby).
+    Časy sa prevedú na BJD_TDB, ak sa dá; systém v hlavičke (file_time_system) patrí do fit.time_system."""
     use = [m for m in mins if m.use and np.isfinite(m.time)]
     if not use:
         raise ValueError("no minima")
@@ -124,12 +151,27 @@ def _exposure(d):
     return v if np.isfinite(v) and v > 0 else None
 
 
+def _bin_scatter(t, f):
+    """Chyba priemeru binu z rozptylu bodov okolo hladkej krivky v bine (priamka pri 4–5 bodoch, parabola
+    od 6): sklon a zakrivenie vetvy zákrytu nie sú šum. Poistka proti podhodnoteným formálnym chybám;
+    pri ≤ 3 bodoch 0 (len formálne chyby)."""
+    n = len(t)
+    deg = 2 if n >= 6 else (1 if n >= 4 else -1)
+    if deg < 0:
+        return 0.0
+    x = (t - t.mean()) / max(float(np.ptp(t)), 1e-12)
+    c = np.polyfit(x, f, deg)
+    r = f - np.polyval(c, x)
+    return float(math.sqrt(np.sum(r ** 2) / (n - deg - 1)) / math.sqrt(n))
+
+
 def bin_for_model(t, f, s, exposure_s, width_s):
     """Binovanie, pri ktorom ostane známe okno bodu: po n = round(width/exposure) susedných bodoch bez
     medzery (Δt ≤ 1.5 kadencie), rovnaké váhy, neúplné skupiny sa vynechajú. Priemer n susedných
     expozícií je priemer svetla cez okno od začiatku prvej po koniec poslednej, t. j. dĺžky
     (t_n − t_1) + expozícia; pri TESS/Kepler (expozícia = kadencia) presne n·expozícia.
-    Vážený priemer by toto okno zdeformoval. Vracia (t, f, sigma, okno [s] = medián skupín)."""
+    Vážený priemer by toto okno zdeformoval. σ binu = max(formálna σ/n·√Σ, rozptyl okolo hladkej
+    krivky v bine / √n) – _bin_scatter. Vracia (t, f, sigma, okno [s] = medián skupín)."""
     t = np.asarray(t, float); f = np.asarray(f, float); s = np.asarray(s, float)
     n = int(round(width_s / exposure_s)) if exposure_s > 0 else 1
     if n <= 1 or len(t) < n:
@@ -145,7 +187,7 @@ def bin_for_model(t, f, s, exposure_s, width_s):
             continue
         sl = slice(i, i + n)
         out_t.append(float(np.mean(t[sl]))); out_f.append(float(np.mean(f[sl])))
-        sc = float(np.std(f[sl], ddof=1) / math.sqrt(n)) if n > 2 else 0.0
+        sc = _bin_scatter(t[sl], f[sl])
         out_s.append(max(float(np.sqrt(np.sum(s[sl] ** 2))) / n, sc))
         win.append((t[i + n - 1] - t[i]) * 86400.0 + exposure_s)
         i += n
@@ -257,12 +299,58 @@ def write_lcs(folder, base, pair, project, bin_min=0.0, P=None, T0=None, phII=0.
     return entries, skipped, notes
 
 
+def _time_span(paths):
+    """(najmenší, najväčší) čas zo stĺpca time tabuliek miním a kriviek, alebo (None, None)."""
+    import csv
+    best = last = None
+    for p in paths:
+        if not p or not os.path.exists(p):
+            continue
+        with open(p, encoding="utf-8") as fh:
+            lines = [l for l in fh if l.strip() and not l.startswith("#")]
+        for r in csv.DictReader(lines):
+            try:
+                v = float(r.get("time") or "nan")
+            except ValueError:
+                continue
+            if np.isfinite(v) and (best is None or v < best):
+                best = v
+            if np.isfinite(v) and (last is None or v > last):
+                last = v
+    return best, last
+
+
+def read_skeleton(path):
+    """Z kostry, ktorú zapísal write_config: záznamy lc a excentricity párov (pre append druhého páru)."""
+    out = {"lc": [], "e": {}}
+    if not os.path.exists(path):
+        return out
+    rx_lc = re.compile(r"^\s+- \{file: ([^,]+), band: ([^,]+), exposure_min: ([^,]+), n_sub: (\d+)\}")
+    rx_e = re.compile(r"^  ([A-Za-z0-9_]+): \{P: [^,}]+, e: ([0-9.]+)")
+    with open(path, encoding="utf-8") as fh:
+        for line in fh:
+            m = rx_lc.match(line)
+            if m:
+                out["lc"].append({"file": m.group(1).strip(), "band": m.group(2).strip(),
+                                  "exposure_min": float(m.group(3)), "n_sub": int(m.group(4))})
+            m = rx_e.match(line)
+            if m and m.group(1) != "out":
+                out["e"][m.group(1)] = float(m.group(2))
+    return out
+
+
 def write_config(path, star, pairs, minima_file, lc_file=None, P3=None, e=None, time_system="BJD_TDB",
-                 exposure_min=0.0, band="TESS", lc=None):
+                 exposure_min=0.0, band="TESS", lc=None, e_pair=None):
     """Kostra konfigurácie SWINGERsim (`swingersim fit`). pairs = {meno: perióda}; 1 pár → custom trojhviezda
     {out: [A, m3]}, 2 páry → 2+2. Hmotnosti a vonkajšia dráha sú zástupné hodnoty na doplnenie.
-    lc = záznamy z write_lcs (každý so svojím filtrom, exposure_min a n_sub); inak jeden lc_file."""
+    lc = záznamy z write_lcs (každý so svojím filtrom, exposure_min a n_sub); inak jeden lc_file.
+    e = excentricita páru e_pair (predvolene prvého), alebo dict {pár: e}. Krivky (fit.lc) použije až
+    stage 2 – kostra preto obsahuje zakomentovaný blok stage2 s BJD t = 0 pred prvým bodom."""
     names = list(pairs)
+    if isinstance(e, dict):
+        ecc = {k: float(v) for k, v in e.items() if v is not None and v > 0}
+    else:
+        ecc = {(e_pair or names[0]): float(e)} if (e is not None and e > 0) else {}
     if len(names) not in (1, 2):
         raise ValueError("1 or 2 pairs")
     P3 = float(P3) if P3 else 1000.0
@@ -278,9 +366,19 @@ def write_config(path, star, pairs, minima_file, lc_file=None, P3=None, e=None, 
         if (a, b) != ("A", "B"):
             raise ValueError("2+2 needs pairs A and B")
         L += ['topology: "2+2"', "masses: {m1: 1.0, m2: 1.0, m3: 1.0, m4: 1.0}   # TODO"]
+    L.append("# stellar_model: {atmosphere: mist}   # model atmospheres instead of black bodies (SWINGERsim, "
+             "chapter Model atmospheres) - recommended for stars of different temperatures")
+    t1, t2 = _time_span([os.fspath(minima_file)] + [os.fspath(x["file"]) for x in (lc or [])])
+    t0 = math.floor(t1) - 1 if t1 is not None else None
+    years = 2.0
+    if t0 is not None:
+        L.append(f"run: {{t_max_yr: {math.ceil((t2 - t0) / 365.25 + years + 0.5):d}}}   # end of the N-body "
+                 "integration [yr] after t = 0 (stage 2): past the last minimum and the predictions")
+    else:
+        L.append("run: {t_max_yr: 10}   # TODO end of the N-body integration [yr] after t = 0 (stage 2)")
     L.append("orbits:")
     for n in names:
-        ee = f", e: {e:.4f}" if (e is not None and n == names[0] and e > 0) else ""
+        ee = f", e: {ecc[n]:.4f}" if n in ecc else ""
         L.append(f"  {n}: {{P: {pairs[n]:.8f}{ee}, i: 88.0}}")
     L.append(f"  out: {{P: {P3:.1f}, e: 0.2}}" + ("" if P3 != 1000.0 else "   # TODO outer period [d]"))
     L += ["fit:", f"  minima: {os.path.basename(minima_file)}", f"  time_system: {time_system}"]
@@ -296,11 +394,20 @@ def write_config(path, star, pairs, minima_file, lc_file=None, P3=None, e=None, 
             L.append(f"    - {{file: {os.path.basename(x['file'])}, band: {x['band']}, "
                      f"exposure_min: {float(x['exposure_min']):g}, n_sub: {int(x['n_sub'])}}}")
     L += ["  stage1:", "    pairs: {" + ", ".join(
-        f"{n}: [lite{', apsidal' if (e and e > 0 and n == names[0]) else ''}]" for n in names) + "}"]
+        f"{n}: [lite{', apsidal' if n in ecc else ''}]" for n in names) + "}"]
     if len(names) == 2:
         L.append("    shared_outer: true")
+    t0 = f"{t0:.1f}" if t0 is not None else "TODO"
+    free = ", ".join([f"orbits.{n}.P, orbits.{n}.M0" for n in names] +
+                     ["orbits.out.P, orbits.out.e, orbits.out.omega, orbits.out.M0"])
+    L += ["  # stage 1 (swingersim fit <file>) fits only the minima; the light curves of fit.lc and the joint",
+          "  # N-body model need fit.stage2 (SWINGERsim User Guide, Stage 2: the joint N-body model):",
+          "  # stage2:",
+          f"  #   bjd_t0: {t0}             # BJD_TDB of t = 0, before the first minimum and light-curve point",
+          "  #   anchor: true",
+          f"  #   free: [{free}]"]
     L += ["  output:", "    dir: output/fit", "    tables: [csv]", "    plots: [oc, oc_components]",
-          "    predict: {years: 2, pairs: [" + ", ".join(names) + "]}", ""]
+          f"    predict: {{years: {years:g}, pairs: [" + ", ".join(names) + "]}", ""]
     with open(path, "w", encoding="utf-8", newline="\n") as fh:
         fh.write("\n".join(L))
     return path
@@ -309,7 +416,8 @@ def write_config(path, star, pairs, minima_file, lc_file=None, P3=None, e=None, 
 def read_model(path):
     """Výsledok SWINGERsim späť do O−C ako časy miním modelu (BJD_TDB). Číta stage1_oc.csv
     (time − residual_d), stage2_residuals.csv (model_bjd), stage1_predictions.csv (time_bjd_tdb)
-    aj stage2_predictions.csv (bjd_tdb).
+    aj stage2_predictions.csv (bjd_tdb). Tabuľka musí mať stĺpce pair a type (iné tabuľky SWINGERsim
+    s bjd_tdb – astrometria, radiálne rýchlosti – nie sú minimá).
     Vracia zoznam (čas modelu, 'p'|'s', pár, je_predpoveď)."""
     import csv
     with open(path, encoding="utf-8") as fh:
@@ -324,6 +432,8 @@ def read_model(path):
         except (KeyError, ValueError):
             return float("nan")
     keys = rows[0].keys()
+    if not ({"pair", "binary"} & set(keys)) or not ({"type", "kind"} & set(keys)):
+        raise ValueError(f"{path}: not a SWINGERsim table of minima (columns pair and type)")
     out = []
     for r in rows:
         kind = (r.get("type") or r.get("kind") or "p").lower()

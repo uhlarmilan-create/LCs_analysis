@@ -110,6 +110,7 @@ $$
 - **TT − UTC** = 32.184 s + přestupné sekundy, dnes 69.184 s.
 - **HJD vs. BJD**: HJD vztahuje čas ke středu Slunce a ponechává UTC; těžiště Sluneční soustavy je až o ≈ 4 s jinde a k tomu 69 s z časové škály. Test programu: BJD<sub>TDB</sub> − HJD<sub>UTC</sub> ≈ 69 ± 4 s.
 - Zkrácené systémy: BTJD = BJD<sub>TDB</sub> − 2457000, MJD = JD − 2400000.5, RJD = JD − 2400000.
+- Převedou se i uložené původní časy sady, takže **Obnovit původní data sady** po převodu vrátí původní měření už v novém systému. (Do verze 0.19 vrátila časy ve starém systému, ale se jménem nového – například po převodu HJD → BTJD ležely časy o 2 457 000 d vedle.)
 
 Doporučení: vše převádějte na **BJD<sub>TDB</sub>**. Data z přehlídek (TESS, Kepler, ZTF, Gaia) program převádí sám.
 

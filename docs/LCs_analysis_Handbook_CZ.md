@@ -1,6 +1,6 @@
 # LCs_analysis – Příručka uživatele (Handbook)
 
-Verze programu 0.19.2 · prosinec 2026 · česká verze. Vzorce jsou v LaTeXu mezi `$…$` / `$$…$$` (zobrazí je např. Typora, Obsidian, VS Code, GitHub).
+Verze programu 1.0.0-beta · prosinec 2026 · česká verze. Vzorce jsou v LaTeXu mezi `$…$` / `$$…$$` (zobrazí je např. Typora, Obsidian, VS Code, GitHub).
 
 
 # 1. Úvod
@@ -883,6 +883,7 @@ $$
 - **TT − UTC** = 32.184 s + přestupné sekundy, dnes 69.184 s.
 - **HJD vs. BJD**: HJD vztahuje čas ke středu Slunce a ponechává UTC; těžiště Sluneční soustavy je až o ≈ 4 s jinde a k tomu 69 s z časové škály. Test programu: BJD<sub>TDB</sub> − HJD<sub>UTC</sub> ≈ 69 ± 4 s.
 - Zkrácené systémy: BTJD = BJD<sub>TDB</sub> − 2457000, MJD = JD − 2400000.5, RJD = JD − 2400000.
+- Převedou se i uložené původní časy sady, takže **Obnovit původní data sady** po převodu vrátí původní měření už v novém systému. (Do verze 0.19 vrátila časy ve starém systému, ale se jménem nového – například po převodu HJD → BTJD ležely časy o 2 457 000 d vedle.)
 
 Doporučení: vše převádějte na **BJD<sub>TDB</sub>**. Data z přehlídek (TESS, Kepler, ZTF, Gaia) program převádí sám.
 
@@ -1811,7 +1812,7 @@ E je číslo cyklu: primární minima celá čísla, sekundární $E + \varphi_{
 
 <div class="easy">
 
-**Jednoduše řečeno:** pro jednu noc nemá program šablonu ze stovek cyklů, a tak změří minimum několika nezávislými způsoby (např. hledá osu souměrnosti minima, prokládá křivku parabolou nebo tvarem zákrytu). Výsledný čas je prostřední hodnota (medián) a chyba zahrnuje i to, jak moc se metody mezi sebou liší.
+**Jednoduše řečeno:** pro jednu noc nemá program šablonu ze stovek cyklů, a tak změří minimum několika nezávislými způsoby (např. hledá osu souměrnosti minima, prokládá křivku parabolou nebo tvarem zákrytu). Výsledný čas je vážený průměr metod (přesnější metoda má větší váhu) a chyba zahrnuje i to, jak moc se metody mezi sebou liší.
 
 </div>
 
@@ -1848,7 +1849,7 @@ $$
 T_\mathrm{min} = -\frac{B}{2A},\qquad \sigma^2_\mathrm{KvW} = \frac{4AC - B^2}{4A^2\,(Z - 1)},\quad Z = N/4 .
 $$
 
-**Výsledný čas** je medián úspěšných metod, **chyba**
+**Výsledný čas** je vážený průměr úspěšných metod s vahami $1/\sigma_k^2$ (σ<sub>k</sub> z bootstrapu metody), **chyba**
 
 $$
 \sigma = \sqrt{\bigl(\sigma_\mathrm{boot}\cdot\beta\cdot 1.6\bigr)^2 + \sigma_\mathrm{metod}^2}
@@ -1857,7 +1858,10 @@ $$
 - $\sigma_\mathrm{boot}$ – blokový bootstrap reziduí vůči hladké křivce (Legendreův polynom, stupeň podle BIC); bloky zachovávají korelaci sousedních bodů,
 - β – faktor červeného šumu (8.2),
 - 1.6 – kalibrace na umělých minimech (EA/EW, šum 0.005–0.02 mag, červený šum τ = 10 min, 2 % odlehlých bodů): skutečný rozptyl / bootstrap = 1.0–2.1,
-- $\sigma_\mathrm{metod}$ – rozptyl mezi metodami (systematika tvaru, trendu, okna).
+- $\sigma_\mathrm{boot}$ je rozptyl váženého průměru v bootstrapu (ne jednotlivých metod),
+- $\sigma_\mathrm{metod}$ – rozptyl mezi metodami nad rámec bootstrapu (systematika tvaru, trendu, okna).
+
+Každá sada se měří ve svých jednotkách (magnitudy nebo tok) – projekt může míchat obojí.
 
 Proč ne jen KvW: na umělých minimech byly chyby KvW podhodnocené 1.3–2× (ve shodě s Mikulášek a kol. 2006 a Deeg 2021). Minima, kde se metody neshodují (rozptyl > 6σ nebo chyba > 5 % okna), se označí **pochybná**.
 
@@ -1868,7 +1872,7 @@ Proč ne jen KvW: na umělých minimech byly chyby KvW podhodnocené 1.3–2× (
 **Proč a kdy – minima z nocí**
 
 - **Kdy:** pozemní pozorování, kde máte jednotlivé noci a nemáte (nebo nechcete použít) model celé křivky.
-- **Proč víc metod a medián:** každá metoda je citlivá na něco jiného – KvW na nesymetrické pokrytí, polynom na tvar dna, Mikulášek na trend. Medián je odolný, když jedna metoda selže, a rozptyl metod je přímým měřítkem systematické chyby.
+- **Proč víc metod a vážený průměr:** každá metoda je citlivá na něco jiného – KvW na nesymetrické pokrytí, polynom na tvar dna, Mikulášek na trend. Metoda, která selže (bootstrap ji nezvládne), z průměru vypadne; rozptyl metod je přímým měřítkem systematické chyby.
 - **Proč automatické vyřazení neúplných minim:** minimum s jednou větví nebo na okraji noci dá čas posunutý o minuty, a to i s malou formální chybou. Takové minimum do O−C nepatří.
 - **Přidat všechna spolehlivá vs vybraná:** „všechna spolehlivá“ pro běžnou práci; vybraná, když chcete pochybná minima projít ručně (detail řádku).
 
@@ -1924,6 +1928,8 @@ Proč ne jen KvW: na umělých minimech byly chyby KvW podhodnocené 1.3–2× (
 $$
 T(E) = T_0 + P\,E + Q\,E^2,\qquad \frac{\mathrm dP}{\mathrm dE} = 2Q,\qquad \dot P = \frac{2Q}{P}
 $$
+
+Epocha je $E = n$ pro primární a $E = n + \varphi_\mathrm{II}$ pro sekundární minimum, kde φ<sub>II</sub> je **Fáze sek. minima** z ovládacích prvků (u excentrické dráhy ≠ 0.5). Platí to pro lineární, kvadratický i LTTE model; s modelem apsidálního pohybu je posun sekundárních minim jeho součástí (11.7). Graf O−C kreslí sekundární minima vůči $T_0 + P(n + 0.5)$, takže u excentrické dráhy leží o $(\varphi_\mathrm{II} - 0.5)P$ výš nebo níž než primární – model O−C to respektuje. (Do verze 0.19 počítal fit bez apsid sekundární minima vždy na fázi 0.5: při φ<sub>II</sub> = 0.45 a P = 2 d vyšlo T0 o 72 min vedle.)
 
 Kvadratický člen = stálá změna periody. U polodělených systémů s konzervativním přenosem hmoty platí $\dot P/P = 3\dot m_1 (m_1 - m_2)/(m_1 m_2)$.
 
@@ -2349,23 +2355,25 @@ SWINGERsim je N‑body simulátor násobných hvězdných soustav (trojhvězdy, 
 | **Složka** + **…** | – | Kam se soubory zapíšou. |
 | **Název souborů** | jméno hvězdy | Základ názvů souborů. |
 | **Pár (dvojhvězda)** | A | Označení páru v SWINGERsim (A, B). |
-| **Přidat minima do existující tabulky (druhý pár 2+2)** | vypnuto | Minima se připíší k existujícímu souboru minim (druhý pár kvadrupletu z jiného projektu nebo z Rozkladu). |
+| **Přidat minima do existující tabulky (druhý pár 2+2)** | vypnuto | Minima se připíší k existujícímu souboru minim (druhý pár kvadrupletu z jiného projektu nebo z Rozkladu). Kostra YAML se pak napíše pro oba páry: křivky a excentricita prvního páru z dřívější kostry zůstanou. |
 | **Exportovat i světelnou křivku** | zapnuto | Zapíše soubory `lc_…csv` – jeden na každý filtr a expozici (viz níže). |
 | **Binování křivky [min]** | 0 | Spojí vždy $n$ = šířka/expozice sousedních bodů bez mezery do jednoho (stejné váhy, neúplné skupiny vypadnou). 0 = bez binování. Sady s neznámou expozicí se nebinují. |
 | **Jen okna kolem minim ± (fáze, 0 = vše)** | 0 | Vypustí mimozákrytové části (např. 0.05 = ±0.05 fáze kolem p i s). |
-| **Vytvořit kostru konfigurace fit YAML** | zapnuto | Zapíše `…_fit.yaml`. |
+| **Vytvořit kostru konfigurace fit YAML** | zapnuto | Zapíše `…_fit.yaml` – jen když vznikla tabulka minim (bez ní ji SWINGERsim nepřečte). |
 | **Perioda druhého páru (2+2, 0 = trojhvězda)** | 0 | Nenulová = kostra pro 2+2. |
 | **Exportovat** | – | Zapíše soubory a vypíše souhrn: počet minim, každý soubor křivky s filtrem, expozicí a `n_sub`, vynechané sady a sady s neznámou expozicí. |
-| **Načíst model SWINGERsim do O−C…** | – | Načte výsledek simulátoru a zobrazí ho v grafu O−C fialově. |
+| **Načíst model SWINGERsim do O−C…** | – | Načte výsledek simulátoru (jen páru zvoleného v poli **Pár**), převede jeho časy z BJD<sub>TDB</sub> do časového systému sad a zobrazí ho v grafu O−C fialově. |
 | **Zavřít** | – | Zavře dialog. |
 
 | Soubor | Obsah | Formát |
 |---|---|---|
-| `minima_<název>.csv` | tabulka minim (fit.minima) | `pair,type,time,sigma,source,method` + `# time_system: BJD_TDB` |
+| `minima_<název>.csv` | tabulka minim (fit.minima) | `pair,type,time,sigma,source,method` + `# time_system: …` (BJD<sub>TDB</sub>, pokud jdou časy převést) |
 | `lc_…_<filtr>_<E>min.csv` | světelná křivka (fit.lc), jeden soubor na filtr a expozici $E$; celé jméno `lc_<název>_<pár>_<filtr>_<E>min.csv` | `time,flux,sigma,segment`, čas BJD<sub>TDB</sub>, tok normovaný mediánem každé sady, segment = sada |
-| `<název>_fit.yaml` | kostra konfigurace | topologie, dráhy, odkazy na soubory (každá křivka se svým `band`, `exposure_min`, `n_sub`), stage1 |
+| `<název>_fit.yaml` | kostra konfigurace | topologie, `run.t_max_yr`, dráhy, odkazy na soubory (každá křivka se svým `band`, `exposure_min`, `n_sub`), stage1, zakomentovaný blok stage2 |
 
-Sloupec `method` říká, jak čas minima vznikl: `LCA:night:kvw+mik…` (minimum z jedné noci – vážený průměr uvedených metod), `LCA:eb-model` (model zákrytů), `LCA:p+s mean` (průměr primárního a sekundárního), `LCA:<metoda>` ze sloupce importované tabulky, jinak `LCs_analysis`. Minima musí mít stejný časový systém jako zahrnuté sady; když se sady liší (např. BJD<sub>TDB</sub> a HJD), dialog tabulku minim nezapíše a vyzve k převodu (Úpravy → Převod časového systému…).
+Sloupec `method` říká, jak čas minima vznikl: `LCA:night:kvw+mik…` (minimum z jedné noci – vážený průměr uvedených metod), `LCA:eb-model` (model zákrytů), `LCA:p+s mean` (průměr primárního a sekundárního), `LCA:<metoda>` ze sloupce importované tabulky, jinak `LCs_analysis`. Minima musí mít stejný časový systém jako zahrnuté sady; když se sady liší (např. BJD<sub>TDB</sub> a HJD), dialog tabulku minim ani konfiguraci nezapíše a vyzve k převodu (Úpravy → Převod časového systému…).
+
+**Časový systém.** Časy minim se při zápisu převedou na BJD<sub>TDB</sub>, kdykoli to jde (HJD<sub>UTC</sub> a JD<sub>UTC</sub> potřebují souřadnice hvězdy, BTJD je jen posun). Do `fit.time_system` kostry jde vždy systém z hlavičky zapsané tabulky, takže SWINGERsim časy nepřevádí podruhé. Bez souřadnic zůstanou HJD<sub>UTC</sub> nebo JD<sub>UTC</sub> a SWINGERsim pak potřebuje `fit.coordinates`. (Do verze 0.19 dostala kostra u dat v HJD se souřadnicemi `time_system: HJD_UTC` k časům už převedeným na BJD; SWINGERsim je převedl podruhé a minima byla o 69 s posunutá.)
 
 ### Filtry a expozice křivek
 
@@ -2377,9 +2385,12 @@ Jeden záznam `fit.lc` v SWINGERsim má **jeden filtr** a **jednu dobu expozice*
 | `U`, `B`, `V` (velká písmena) | `U`, `B`, `V` (Johnson) |
 | `R`, `Rc`, `I`, `Ic` | `R`, `I` (Cousins) |
 | `G`, `BP`, `RP` ze zdroje Gaia | `Gaia_G`, `Gaia_BP`, `Gaia_RP` |
-| ostatní (Kepler `Kp`, ZTF, ASAS‑SN `g`, Sloan `u g r i z`, ATLAS `c o`, bez filtru `CV`) | sada se **vynechá** – SWINGERsim tento filtr nezná |
+| Kepler `Kp` (nebo zdroj Kepler) | `Kepler` |
+| `g r i z y` ze zdroje Pan‑STARRS, `PS1_g` … | `PS_g` … `PS_y` |
+| `u g r i z` ze zdroje SDSS, `SDSS_u` … | `SDSS_u` … `SDSS_z` |
+| ostatní (ZTF, ASAS‑SN `g`, ATLAS `c o`, bez filtru `CV`, malá písmena bez zdroje) | sada se **vynechá** – SWINGERsim tento filtr nezná |
 
-Malá písmena `u g r i z` jsou filtry Sloan, ne Johnson-Cousins, a proto se nepřevádějí.
+Malá písmena `u g r i z y` jsou filtry Sloan nebo Pan‑STARRS jen u dat z těchto přehlídek; ZTF a ASAS‑SN mají jiné propustnosti, a proto se nepřevádějí. Filtry Kepler, SDSS a Pan‑STARRS zná SWINGERsim od zavedení modelových atmosfér MIST; v kostře YAML je řádek `# stellar_model: {atmosphere: mist}`, který je zapne (doporučeno pro hvězdy různých teplot).
 
 **Expozice bodu** je doba, přes kterou je jeden bod průměrem světla. U TESS a Kepler ji program vyplní sám z hlavičky FITS (`TIMEDEL`, kadence: snímky 2 s / 6 s se sčítají po celou kadenci): SPOC 120 s nebo 20 s, FFI 1800, 600 nebo 200 s, Kepler LC 1765.5 s. U vlastních dat a ostatních přehlídek je neznámá – zadejte ji ve **Vlastnostech sady** (kap. 2). Neznámá expozice se zapíše jako 0 (model bez rozmazání) a dialog na to upozorní.
 
@@ -2395,7 +2406,13 @@ $$
 n_\mathrm{sub} = \min\bigl(15,\ \max(1,\ \lceil W / 2\ \mathrm{min}\rceil)\bigr),
 $$
 
-tj. body modelu nejvýš 2 min od sebe (15 je horní mez SWINGERsim). Chyba binovaného bodu je $\max\bigl(\sqrt{\textstyle\sum\sigma_i^2}/n,\ s/\sqrt n\bigr)$, $s$ = rozptyl bodů ve skupině.
+tj. body modelu nejvýš 2 min od sebe (15 je horní mez SWINGERsim). Chyba binovaného bodu je
+
+$$
+\sigma = \max\Bigl(\sqrt{\textstyle\sum\sigma_i^2}/n,\ s/\sqrt n\Bigr),\qquad s^2 = \frac{\sum_i r_i^2}{n - k - 1},
+$$
+
+kde $r_i$ jsou odchylky bodů skupiny od přímky ($k = 1$, 4–5 bodů) nebo paraboly ($k = 2$, od 6 bodů) v čase; u 2–3 bodů platí jen formální chyby. Druhý člen chrání před podhodnocenými formálními chybami (červený šum, rozptyl navíc), ale nezapočítá sklon a zakřivení větve zákrytu – ty nejsou šum. (Do verze 0.19 byl $s$ rozptyl kolem průměru: ve větvích zákrytu tak vycházela chyba až 4.4× větší než formální a body větví, které nesou informaci o čase, měly ve fitu asi 20× menší váhu.)
 
 Magnitudy se převádějí na normovaný tok
 
@@ -2405,9 +2422,20 @@ $$
 
 ($\tilde m$ medián magnitud sady). Bez chyb se šum odhadne z rozptylu sousedních bodů $1.4826\,\mathrm{MAD}(\Delta m)/\sqrt2$. Minima bez chyby SWINGERsim vynechá (σ ≤ 0) – dialog upozorní.
 
-Kostra YAML: 1 pár → `topology: custom`, `hierarchy: {out: [A, m3], A: [m1, m2]}`; 2 páry → `topology: "2+2"`. Perioda vnitřního páru z efemeridy, excentricita z modelu zákrytů (e > 0 → do stage1 i `apsidal`), P₃ z fitu LTTE (jinak 1000 d s TODO). **Hmotnosti jsou zástupné (1.0, TODO)** – doplňte je před `swingersim fit`. Souřadnice jdou do `fit.coordinates`.
+Kostra YAML: 1 pár → `topology: custom`, `hierarchy: {out: [A, m3], A: [m1, m2]}`; 2 páry → `topology: "2+2"`. Perioda vnitřního páru z efemeridy, excentricita z fitu O−C exportovaného páru (e > 0 → do stage1 i `apsidal`; patří páru zvolenému v poli **Pár**), P₃ z fitu LTTE (jinak 1000 d s TODO). **Hmotnosti jsou zástupné (1.0, TODO)** – doplňte je před `swingersim fit`. Souřadnice jdou do `fit.coordinates`.
 
-Zpětné načtení čte `stage1_oc.csv` (model = time − residual_d), `stage2_residuals.csv` (model_bjd), `stage1_predictions.csv` (time_bjd_tdb) i `stage2_predictions.csv` (bjd_tdb). Ověření řetězce: umělá trojhvězda s P₃ = 1500 d a LTTE 518 s → SWINGERsim stage1 dal P₃ = 1499.5 ± 1.6 d, K = 516.6 s.
+`swingersim fit` bez dalšího běží **stage 1** (analytické O−C každého páru) a fituje jen minima. Světelné křivky (`fit.lc`) a společný N‑body model použije až **stage 2**. Kostra proto obsahuje zakomentovaný blok
+
+```yaml
+  # stage2:
+  #   bjd_t0: 2458799.0             # BJD_TDB of t = 0, before the first minimum and light-curve point
+  #   anchor: true
+  #   free: [orbits.A.P, orbits.A.M0, orbits.out.P, orbits.out.e, orbits.out.omega, orbits.out.M0]
+```
+
+s `bjd_t0` den před prvním minimem nebo bodem křivky, a řádek `run: {t_max_yr: …}` – konec N‑body integrace (po posledním minimu a předpovědích), který stage 2 vyžaduje. Po doplnění hmotností a odkomentování bloku běží `swingersim fit <soubor>` jako stage 2. Seznam volných parametrů je jen výchozí návrh; jeho volbu, kotvení a další kroky popisuje příručka SWINGERsim (kapitola *Stage 2: the joint N‑body model*).
+
+Zpětné načtení čte `stage1_oc.csv` (model = time − residual_d), `stage2_residuals.csv` (model_bjd), `stage1_predictions.csv` (time_bjd_tdb) i `stage2_predictions.csv` (bjd_tdb); jiné tabulky SWINGERsim (astrometrie, radiální rychlosti) odmítne – nemají sloupce `pair` a `type`. Časy modelu jsou v BJD<sub>TDB</sub> a před zobrazením se převedou do časového systému sad (jinak by u dat v HJD ležel model o ~1 min vedle). Ověření řetězce: umělá trojhvězda s P₃ = 1500 d a LTTE 518 s → SWINGERsim stage1 dal P₃ = 1499.5 ± 1.6 d, K = 516.6 s. Ověření verze 1.0.0‑beta: umělá zákrytová dvojhvězda s LTTE (TESS 2 min, dva sektory) → minima z modelu zákrytů −1.3 ± 6.8 s proti skutečným časům (udaná chyba 8 s); export → SWINGERsim stage 1 → `stage1_oc.csv` a `stage1_predictions.csv` zpět do O−C se shodou 0.0 s; odkomentovaná kostra spustí stage 2.
 
 Ověření expozice (v0.19.1): křivka soustavy 2+2 z příkladů SWINGERsim, spočtená jako 2min body (sada TESS 120 s) a 10min body (FFI 600 s), exportovaná s binováním 10 min. SWINGERsim s `exposure_min: 10`, `n_sub: 5` z exportu se s daty shoduje do 4.4·10⁻⁶ relativního toku (s `n_sub` 15 do 4·10⁻⁷); model bez rozmazání se liší až o 1.5·10⁻⁴ (hloubka zákrytu 3 %).
 

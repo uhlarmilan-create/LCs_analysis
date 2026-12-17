@@ -280,7 +280,7 @@ class NormalizeDialog(_Tips, QDialog):
         super().__init__(parent); self.setWindowTitle(tr("normalize"))
         f = QFormLayout(self)
         self.m_med = QRadioButton(tr("nm_median")); self.m_mod = QRadioButton(tr("nm_model"))
-        self.m_trend = QRadioButton(tr("nm_trend"))
+        self.m_trend = QRadioButton(tr("nm_trend_mode"))
         (self.m_trend if has_period else self.m_med).setChecked(True)
         self.m_mod.setEnabled(has_period); self.m_trend.setEnabled(has_period)
         f.addRow(self.m_med); f.addRow(self.m_mod); f.addRow(self.m_trend)

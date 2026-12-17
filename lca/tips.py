@@ -252,7 +252,7 @@ TIPS = {
     "nm_ref": ("Sada, která se nemění; ostatní se k ní posunou.", "The set that stays unchanged; others are shifted to it."),
     "nm_segments": ("Samostatný posun pro každý souvislý úsek (sektor TESS, noc) uvnitř sady.", "Separate offset for each continuous segment (TESS sector, night) within a set."),
     "nm_seg_gap": ("Mezera v datech, od které začíná nový úsek.", "Data gap that starts a new segment."),
-    "nm_trend": ("Společný model ve fázi + plynulý trend jasnosti v čase (kubický spline, uzly nejhustěji jednou za periodu, zvlášť pro každý úsek mezi mezerami). Opraví „plovoucí“ hladinu TESS u jasných hvězd i posuny sektorů; zákryty trend sníst nemůže.",
+    "nm_trend_mode": ("Společný model ve fázi + plynulý trend jasnosti v čase (kubický spline, uzly nejhustěji jednou za periodu, zvlášť pro každý úsek mezi mezerami). Opraví „plovoucí“ hladinu TESS u jasných hvězd i posuny sektorů; zákryty trend sníst nemůže.",
                  "Common phased model + smooth brightness trend in time (cubic spline, knots at most once per period, separately for each segment between gaps). Fixes the drifting TESS level of bright stars and sector offsets; the trend cannot eat the eclipses."),
     "nm_trend_step": ("Jak rychle se smí trend měnit. 0 = vybere BIC z 1, 1.5, 2, 3, 5 × P. Méně než 1 × P jen ručně a opatrně.",
                       "How fast the trend may change. 0 = chosen by BIC from 1, 1.5, 2, 3, 5 × P. Below 1 × P only manually and with care."),

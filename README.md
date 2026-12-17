@@ -4,7 +4,7 @@
 eclipsing‑binary models, times of minima and O−C diagrams, with data from your own telescope or from
 TESS, Kepler, ZTF, ASAS‑SN and other surveys.
 
-Version **0.19.1** · Python · PySide6 (Qt) + pyqtgraph · user interface in **Czech and English** · [MIT License](LICENSE)
+Version **1.0.0-beta** · Python · PySide6 (Qt) + pyqtgraph · user interface in **Czech and English** · [MIT License](LICENSE)
 
 📘 **User handbook (Czech):** [PDF](docs/LCs_analysis_Handbook_CZ.pdf) ·
 [HTML (single file, download and open)](docs/LCs_analysis_Handbook_CZ.html) ·

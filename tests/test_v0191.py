@@ -112,7 +112,8 @@ def test_cadence_of_light_curve_files(tmp_path):
     ("TESS", "TESS SPOC", "TESS"), ("V", "", "V"), ("Rc", "", "R"), ("I", "", "I"), ("Ic", "", "I"),
     ("G", "Gaia DR3", "Gaia_G"), ("BP", "Gaia DR3", "Gaia_BP"), ("RP", "Gaia DR3", "Gaia_RP"),
     ("r", "", None), ("i", "", None), ("g", "ASAS-SN", None), ("G", "", None), ("ZTF g", "ZTF", None),
-    ("Kp", "Kepler LC", None), ("CV", "", None)])
+    ("Kp", "Kepler LC", "Kepler"), ("CV", "", None), ("g", "Pan-STARRS1", "PS_g"), ("y", "Pan-STARRS1", "PS_y"),
+    ("g", "SDSS", "SDSS_g"), ("SDSS_z", "", "SDSS_z"), ("PS1_i", "", "PS_i"), ("u", "", None)])
 def test_passbands(band, source, want):
     assert swinger.sw_band(band, source) == want
 
@@ -167,8 +168,8 @@ def test_one_file_per_band_and_exposure(tmp_path):
     pr = _project()
     ent, skipped, notes = swinger.write_lcs(str(tmp_path), "Test Star", "A", pr)
     got = {(x["band"], x["exposure_min"], x["n_sub"], x["segments"]) for x in ent}
-    assert got == {("TESS", 2.0, 1, 1), ("TESS", 10.0, 5, 1), ("V", 0.0, 1, 1)}
-    assert set(skipped) == {("ZTF g", "band", "ZTF g"), ("Kepler Q3 LC", "band", "Kp")}
+    assert got == {("TESS", 2.0, 1, 1), ("TESS", 10.0, 5, 1), ("V", 0.0, 1, 1), ("Kepler", 29.425, 15, 1)}
+    assert set(skipped) == {("ZTF g", "band", "ZTF g")}
     assert notes == [("VYVAR V", "unknown")]
     for x in ent:
         r = _rows(x["file"])
@@ -177,7 +178,7 @@ def test_one_file_per_band_and_exposure(tmp_path):
     # binovanie 10 min: 2-min sada → okno 10 min, spolu s výrezom v jednom súbore; V (neznáma) nebinovaná
     ent2, _s, notes2 = swinger.write_lcs(str(tmp_path), "b", "A", pr, bin_min=10)
     got2 = {(x["band"], x["exposure_min"], x["segments"]) for x in ent2}
-    assert got2 == {("TESS", 10.0, 2), ("V", 0.0, 1)} and notes2 == [("VYVAR V", "unknown_nobin")]
+    assert got2 == {("TESS", 10.0, 2), ("V", 0.0, 1), ("Kepler", 29.425, 1)} and notes2 == [("VYVAR V", "unknown_nobin")]
 
 
 def test_config_lists_every_light_curve(tmp_path):
@@ -185,7 +186,7 @@ def test_config_lists_every_light_curve(tmp_path):
     ent, _s, _n = swinger.write_lcs(str(tmp_path), "x", "A", pr)
     y = swinger.write_config(tmp_path / "f.yaml", pr.star, {"A": 0.8}, tmp_path / "m.csv", lc=ent)
     txt = open(y).read()
-    assert txt.count("    - {file: lc_x_A_") == 3
+    assert txt.count("    - {file: lc_x_A_") == 4 and "band: Kepler, exposure_min: 29.425, n_sub: 15}" in txt
     assert "band: TESS, exposure_min: 10, n_sub: 5}" in txt and "band: V, exposure_min: 0, n_sub: 1}" in txt
     y2 = swinger.write_config(tmp_path / "g.yaml", pr.star, {"A": 0.8}, tmp_path / "m.csv", tmp_path / "lc.csv",
                               exposure_min=30)                                     # starý tvar volania
@@ -284,8 +285,8 @@ def test_gui_exposure_and_export(tmp_path, monkeypatch):
     out = sd.txt.toPlainText()
     files = sorted(os.listdir(tmp_path))
     assert "lc_T_A_TESS_2min.csv" in files and "lc_T_A_TESS_10min.csv" in files and "lc_T_A_V_0min.csv" in files
-    assert "minima_T.csv" in files and "T_fit.yaml" in files and "ZTF g" in out and "Kepler Q3 LC" in out
-    assert open(tmp_path / "T_fit.yaml").read().count("    - {file: lc_T_A_") == 3
+    assert "minima_T.csv" in files and "T_fit.yaml" in files and "ZTF g" in out and "lc_T_A_Kepler_29.43min.csv" in files
+    assert open(tmp_path / "T_fit.yaml").read().count("    - {file: lc_T_A_") == 4
     # nové sady z prehliadok nesú expozíciu a poznámku k času (TESS, TESSCut)
     n0 = len(w.project.datasets)
     tt = 2459600.0 + np.arange(50) / 144

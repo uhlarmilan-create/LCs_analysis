@@ -207,6 +207,11 @@ class OCModel:
     ltte: bool = False
     apsidal: bool = False
     incl: float = 90.0
+    phII: float = 0.5            # fáza sekundárneho minima (bez apsidálneho modelu pevná; fit ju nastaví)
+
+    def sec_phase(self):
+        """Fáza sekundárnych miním v lineárnom člene: φII; s apsidálnym modelom 0.5 (posun nesie apsidal_offset)."""
+        return 0.5 if self.apsidal else float(self.phII)
 
     def names(self):
         n = ["T0", "P"]
@@ -222,9 +227,10 @@ class OCModel:
 def evaluate(model: OCModel, p: dict, n, s, t_lin):
     """Model času minima pre cykly n, typy s (True = sek.), t_lin = približné časy (pre LTTE)."""
     n = np.asarray(n, float); s = np.asarray(s, bool)
-    T = p["T0"] + p["P"] * (n + 0.5 * s)
+    E = n + model.sec_phase() * s
+    T = p["T0"] + p["P"] * E
     if model.quad:
-        T = T + p["Q"] * (n + 0.5 * s) ** 2
+        T = T + p["Q"] * E ** 2
     if model.apsidal:
         e = p["sqecos"] ** 2 + p["sqesin"] ** 2
         w0 = np.arctan2(p["sqesin"], p["sqecos"])
@@ -312,6 +318,8 @@ def _prepare(mins, T0, P, phII):
 def fit(mins, T0, P, model: OCModel, phII=0.5, starts=None, cb=None, extra=None):
     """Fit O−C. Vracia OCFit. starts – voliteľný zoznam počiatočných dict hodnôt (namiesto mriežky);
     extra – štarty pridané k automatickej mriežke (napr. riešenie predchádzajúceho fitu)."""
+    from dataclasses import replace
+    model = replace(model, phII=float(phII))      # sekundárne minimá na φII (excentrická dráha)
     use, t, s, n, E, sig, known = _prepare(mins, T0, P, phII)
     if len(t) < 3:
         raise ValueError(_tr("e_oc_min3"))
@@ -321,7 +329,8 @@ def fit(mins, T0, P, model: OCModel, phII=0.5, starts=None, cb=None, extra=None)
         w = np.ones_like(w)                # bez chýb: rovnaké váhy, mierka z rezíduí
 
     # lineárny štart (+ kvadratický)
-    cols = [np.ones_like(n), n + 0.5 * s] + ([(n + 0.5 * s) ** 2] if model.quad else [])
+    Ex = n + model.sec_phase() * s
+    cols = [np.ones_like(n), Ex] + ([Ex ** 2] if model.quad else [])
     X = np.column_stack(cols)
     c, *_ = np.linalg.lstsq(X * w[:, None], t * w, rcond=None)
     base = {"T0": c[0], "P": c[1]}
@@ -578,6 +587,8 @@ def model_curve(fit: OCFit, T0, P, n_from, n_to, kind_s=False, npts=1500):
 def bootstrap(mins, T0, P, model: OCModel, fit0: OCFit, phII=0.5, n_boot=100, seed=0, cb=None):
     """Bootstrap rezíduí: chyby parametrov ako smerodajná odchýlka z n_boot fitov."""
     use, t, s, n, E, sig, known = _prepare(mins, T0, P, phII)
+    from dataclasses import replace
+    model = replace(model, phII=float(phII))
     rng = np.random.default_rng(seed)
     p0 = fit0.p()
     tm = evaluate(model, p0, n, s, t)

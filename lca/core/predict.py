@@ -67,10 +67,8 @@ class Ephemeris:
         if self.fit is None:
             return self.T0 + self.P * (n + self.phII * s)
         t_lin = self.T0 + self.P * (n + 0.5 * s)
-        T = oc.evaluate(self.fit.model, self.fit.p(), n, s, t_lin)
-        if not self.fit.model.apsidal and abs(self.phII - 0.5) > 1e-9:
-            T = T + self.P * (self.phII - 0.5) * s
-        return T
+        # fit O−C nesie φII v modeli (OCModel.phII): sekundárne minimá sú už na správnej fáze
+        return oc.evaluate(self.fit.model, self.fit.p(), n, s, t_lin)
 
     def sigma(self, n, s):
         n = np.asarray(n, float); s = np.asarray(s, bool)

@@ -71,11 +71,13 @@ class SwingerDialog(QDialog):
         try:
             P, T0, ph = o.s_p.value(), o.s_t0.value(), o.s_ph.value()
             mpath = os.path.join(folder, f"minima_{base}.csv")
+            ts = None                       # systém, v ktorom sú minimá naozaj zapísané (→ fit.time_system)
             if o.mins and mw._ts_label() == "?":
                 L.append(tr("sw_mixed_ts"))
             elif o.mins:
                 n, no_err = swinger.write_minima(mpath, o.mins, pair, mw._ts_label(), st.ra_deg, st.dec_deg, st.name,
                                                  append=self.cb_append.isChecked())
+                ts = swinger.file_time_system(mpath)
                 L.append(tr("sw_done_min", n=n, f=mpath) + (tr("sw_noerr", n=no_err) if no_err else ""))
             else:
                 L.append(tr("sw_nomin"))
@@ -95,7 +97,9 @@ class SwingerDialog(QDialog):
                     L.append(tr("sw_exp_unknown", s=name) + (tr("sw_exp_nobin") if what == "unknown_nobin" else ""))
                 if not entries:
                     L.append(tr("sw_nolc"))
-            if self.cb_yaml.isChecked() and P > 0 and o.mins:
+            if self.cb_yaml.isChecked() and P > 0 and ts is None:
+                L.append(tr("sw_noyaml"))
+            elif self.cb_yaml.isChecked() and P > 0:
                 P3, e = self._derived()
                 pairs = {pair: P}
                 if self.s_pb.value() > 0:
@@ -103,8 +107,16 @@ class SwingerDialog(QDialog):
                     pairs[other] = self.s_pb.value()
                     pairs = dict(sorted(pairs.items()))
                 ypath = os.path.join(folder, f"{base}_fit.yaml")
-                ts = "BJD_TDB" if mw._ts_label() not in ("HJD_UTC", "JD_UTC") else mw._ts_label()
-                swinger.write_config(ypath, st, pairs, mpath, P3=P3, e=e, time_system=ts, lc=entries)
+                ecc = {pair: e} if (e is not None and e > 0) else {}
+                lc_all = list(entries)
+                if self.cb_append.isChecked():
+                    # druhý pár: krivky a excentricity prvého páru z jeho kostry ostanú
+                    old = swinger.read_skeleton(ypath)
+                    new_files = {os.path.basename(x["file"]) for x in entries}
+                    lc_all = [dict(x, file=os.path.join(folder, x["file"])) for x in old["lc"]
+                              if x["file"] not in new_files] + lc_all
+                    ecc = {**{k: v for k, v in old["e"].items() if k != pair and k in pairs}, **ecc}
+                swinger.write_config(ypath, st, pairs, mpath, P3=P3, e=ecc, time_system=ts, lc=lc_all)
                 L.append(tr("sw_done_yaml", f=ypath))
                 L.append(tr("sw_run", f=os.path.basename(ypath)))
         except Exception as ex:  # noqa: BLE001
@@ -120,7 +132,21 @@ class SwingerDialog(QDialog):
         except Exception as ex:  # noqa: BLE001
             self.mw._err(str(ex)); return
         pair = self.cmb_pair.currentText()
-        sel = [r for r in rows if not r[2] or r[2] == pair] or rows
+        sel = [r for r in rows if not r[2] or r[2] == pair]
+        if not sel:
+            self.mw._err(tr("sw_nopair", p=pair, l=", ".join(sorted({r[2] for r in rows})))); return
+        # časy modelu sú BJD_TDB → do časového systému dát projektu (v ňom je O−C)
+        target = self.mw._ts_label()
+        st = self.mw.project.star
+        if target == "?":
+            self.mw._err(tr("sw_mixed_ts")); return
+        if target != "BJD_TDB":
+            from ..core import timesys
+            try:
+                tt = timesys.convert(np.array([r[0] for r in sel]), "BJD_TDB", target, st.ra_deg, st.dec_deg)
+            except ValueError:
+                self.mw._err(tr("need_coords")); return
+            sel = [(float(t), *r[1:]) for t, r in zip(tt, sel)]
         self.oct.sw_model = sel
         self.oct.refresh()
         npred = sum(r[3] for r in sel)

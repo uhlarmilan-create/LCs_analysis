@@ -457,3 +457,24 @@ tests/               testy jadra
 - Handbook CZ: kap. 5.7 (trend v čase, vzorec, prečo uzly ≥ P, príklad AH Cep), kap. 7 (tlačidlá Zarovnat sady a Zarovnat (model + trend)).
 - Tlačidlo Zarovnat sady aj varovanie používajú trend + škálu; v dialógu je škála predvolene zapnutá, ak je perióda.
 - Testy: `tests/test_normalize.py` (+5: plynulá zmena amplitúdy, drift ako TESS so skokmi v medzerách – oprava aj zachovaná hĺbka zákrytu, čisté dáta bez zmeny, detekcia pásov, pozemné noci = posun noci).
+
+## v1.0.0-beta – opravy z prehliadky kódu, filtre Kepler, SDSS a Pan-STARRS pre SWINGERsim
+Prvá verzia 1.0 (beta): prehliadka kódu so zameraním na časy miním a prepojenie so SWINGERsim; každá oprava má test (`tests/test_v100.py`, 9 testov) a overenie na umelej zákrytovej dvojhviezde s treťou hviezdou (minimá z modelu −1.3 ± 6.8 s proti skutočným časom pri udanej chybe 8 s; export → SWINGERsim stage 1 → načítanie späť so zhodou 0.0 s; odkomentovaná kostra spustí stage 2).
+
+**Opravy**
+- **Časový systém kostry SWINGERsim (dôležité):** pri dátach v HJD<sub>UTC</sub>/JD<sub>UTC</sub> so súradnicami sa minimá zapísali v BJD<sub>TDB</sub>, ale kostra YAML dostala `time_system: HJD_UTC` – SWINGERsim ich previedol druhý raz a minimá boli o 69 s posunuté. Teraz ide do `fit.time_system` systém z hlavičky zapísanej tabuľky (`swinger.file_time_system`). Bez zapísanej tabuľky miním (zmiešané časové systémy) sa kostra nezapíše.
+- **Chyba binovaného bodu pre SWINGERsim (dôležité):** poistka proti podhodnoteným chybám počítala rozptyl bodov okolo priemeru binu, takže zahrnula sklon vetvy zákrytu – vo vetvách bola chyba 4.4× väčšia než formálna (váha ~20× menšia), na dne 1.4×. Teraz rozptyl okolo priamky (4–5 bodov) alebo paraboly (od 6) v bine; podhodnotené chyby zachytí ďalej (`swinger._bin_scatter`).
+- **O−C excentrickej dráhy:** fit bez apsidálneho modelu (lineárny, kvadratický, LTTE) kládol sekundárne minimá vždy na fázu 0.5. Pri φ<sub>II</sub> = 0.45 vyšlo T0 o 72 min vedľa a rms 72 min. Teraz E = n + φ<sub>II</sub> pre sekundárne minimá (`OCModel.phII`, nastaví fit); predpoveď (`predict.Ephemeris`) posun nepridáva druhý raz; bootstrap používa ten istý model.
+- **Obnoviť pôvodné po prevode času:** prevod času previedol len časy, nie uložené pôvodné – obnovenie vrátilo časy v starom systéme s menom nového (HJD → BTJD: o 2 457 000 d vedľa). Teraz sa prevádzajú aj pôvodné časy.
+- **Model SWINGERsim v O−C:** časy modelu (BJD<sub>TDB</sub>) sa prevedú do časového systému sád (pri HJD bol model o ~1 min vedľa); načíta sa len pár zvolený v poli Pár (predtým pri chýbajúcom páre model iného páru); tabuľky bez stĺpcov `pair` a `type` (astrometria, radiálne rýchlosti) sa odmietnu.
+- **Kostra YAML:** zakomentovaný blok `stage2` (`bjd_t0` deň pred prvým minimom alebo bodom, `anchor`, návrh `free`) a riadok `run: {t_max_yr: …}` – krivky `fit.lc` použije až stage 2, `swingersim fit` bez neho beží len stage 1. Excentricita z fitu O−C patrí exportovanému páru (predtým vždy páru A). Pri prípojení druhého páru (append) ostanú v kostre krivky a excentricita prvého páru.
+- **Minimá z nocí:** každá sada sa meria vo svojich jednotkách (mag alebo tok); pri projekte s oboma sa magnitúdové sady predtým merali obrátene.
+- Text `nm_trend` bol v i18n dvakrát (od v0.19.2): okno Minimá z nocí ukazovalo pri stave „vliv trendu“ text dialógu normalizácie. Kľúč dialógu je teraz `nm_trend_mode`; test kontroluje jedinečnosť všetkých kľúčov i18n a tips.
+- Hlásenie po exporte už nespomína WSL a pripomína, že krivky použije až stage 2.
+- Popis v `minimum.py` a v príručke (11.3): výsledný čas minima z noci je vážený priemer metód, nie medián.
+
+**Filtre Kepler, SDSS a Pan-STARRS pre SWINGERsim**
+- SWINGERsim pozná nové filtre (modelové atmosféry MIST, `stellar_model.atmosphere`): `Kepler`, `SDSS_u` … `SDSS_z`, `PS_g` … `PS_y`. Export ich teraz zapisuje namiesto vynechania: Kepler `Kp` (alebo zdroj Kepler) → `Kepler`; `g r i z y` zo zdroja Pan-STARRS → `PS_*`; `u g r i z` zo zdroja SDSS (alebo názvy `SDSS_g`, `PS1_z`) → `SDSS_*`, `PS_*`. Malé písmená bez takého zdroja (ZTF, ASAS-SN) sa ďalej vynechávajú.
+- Kostra YAML má riadok `# stellar_model: {atmosphere: mist}` (atmosféry MIST namiesto čierneho telesa, odporúčané pre hviezdy rôznych teplôt).
+- Vyžaduje SWINGERsim s modelovými atmosférami (kapitola *Model atmospheres*); starší SWINGERsim filtre Kepler, SDSS a PS odmietne.
+- Testy: `tests/test_v0191.py` rozšírené (mapovanie filtrov, súbor Kepler 29,425 min s n_sub 15).

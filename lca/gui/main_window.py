@@ -1243,12 +1243,19 @@ class MainWindow(QMainWindow):
         if not dlg.exec():
             return
         dst = dlg.target.currentData(); s = self.project.star
+        done = 0
         for ds in self._targets(dlg.all_sets()):
             try:
-                ds.t = timesys.convert(ds.t, ds.time_system, dst, s.ra_deg, s.dec_deg)
+                # prevádzajú sa aj pôvodné časy (t_raw): „Obnoviť pôvodné“ ich vráti v systéme sady
+                t_new = timesys.convert(ds.t, ds.time_system, dst, s.ra_deg, s.dec_deg)
+                raw_new = timesys.convert(ds.t_raw, ds.time_system, dst, s.ra_deg, s.dec_deg)
             except ValueError as e:
-                return self._err(tr("need_coords") if "súradnice" in str(e) else e)
+                if done:
+                    self._changed()
+                return self._err(tr("need_coords") if (s.ra_deg is None or s.dec_deg is None) else e)
+            ds.t, ds.t_raw = t_new, raw_new
             ds.history.append(f"čas {ds.time_system} -> {dst}"); ds.time_system = dst
+            done += 1
         self._changed()
 
     def export_data(self):

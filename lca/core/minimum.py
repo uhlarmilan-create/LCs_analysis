@@ -9,8 +9,9 @@ Metódy
          s lineárnym trendom (extinkcia, drift); ψ ako v modeli zákrytov.
   tmpl   šablóna z modelu zákrytov (ak je k dispozícii), posun + hladina + trend.
 
-Výsledný čas = medián úspešných metód; σ = √(σ_stat² + σ_metód²), kde σ_stat je medián štatistických chýb
-a σ_metód rozptyl medzi metódami (systematika tvaru, trendu, výberu okna). Chyby KvW sú známe ako podhodnotené
+Výsledný čas = vážený priemer úspešných metód (váhy 1/σ² z blokového bootstrapu); σ = √(σ_stat² + σ_metód²),
+kde σ_stat je rozptyl bootstrapu konsenzu (× β červeného šumu × kalibrácia CAL) a σ_metód rozptyl medzi
+metódami nad rámec bootstrapu (systematika tvaru, trendu, výberu okna). Chyby KvW sú známe ako podhodnotené
 (Mikulášek a kol. 2006; Deeg 2021, Galaxies 9, 1) – preto kombinácia s rozptylom metód.
 """
 from __future__ import annotations
@@ -481,7 +482,7 @@ def measure(nm: NightMinimum, t, y, e=None, kind="mag", fr=None, P=None, T0=None
     R = _run_methods(tt, ff, ee, tw, fw, ew, nm.t_guess, nm.lo, nm.hi, methods, fr, kind, yw)
     ok = [k for k, r in R.items() if r.ok]
     # bootstrap
-    boots = {k: [] for k in ok}; bcons = []
+    boots = {k: [] for k in ok}
     if n_boot and ok:
         sm = _smooth_poly(tw, fw)
         res = fw - sm

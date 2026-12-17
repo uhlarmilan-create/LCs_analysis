@@ -66,16 +66,18 @@ class NightMinimaDialog(QDialog):
         for i, d in sets:
             m = d.active
             e = d.e[m] if d.e is not None else None
-            data.append((d.name, d.t_eff[m], d.y_eff[m], e))
+            data.append((d.name, d.t_eff[m], d.y_eff[m], e, d.value_kind))   # mag / tok po sadách
 
         def job(cb):
             out = []
-            for k, (name, t, y, e) in enumerate(data):
-                for nm in MN.night_minima(t, y, e, kind, fr, P, T0, ph):
+            for k, (name, t, y, e, vk) in enumerate(data):
+                # šablóna z modelu zákrytov len pre sady v tých istých jednotkách ako model
+                for nm in MN.night_minima(t, y, e, vk, fr if vk == kind else None, P, T0, ph):
                     out.append((name, nm))
                 cb((k + 1) / len(data))
             return out
-        self._data = {name: (t, y, e) for name, t, y, e in data}
+        self._data = {name: (t, y, e) for name, t, y, e, _vk in data}
+        self._kinds = {name: vk for name, _t, _y, _e, vk in data}
         self._fr = fr; self._kind = kind
         mw.start_job(job, self._done, tr("nm_title"))
 
@@ -122,12 +124,13 @@ class NightMinimaDialog(QDialog):
             return
         name, nm = self.rows[r]
         t, y, e = self._data[name]
+        kind = getattr(self, "_kinds", {}).get(name, self._kind)
         c = nm.time if np.isfinite(nm.time) else nm.t_guess
         hw = max(0.5 * (nm.hi - nm.lo), 0.01)
         m = np.abs(t - c) < 2.2 * hw
         pl = self.pl; pl.clear()
         pl.points((t[m] - c) * 1440, y[m], color="#90A4AE", size=4)
-        pl.getPlotItem().invertY(self._kind == "mag")
+        pl.getPlotItem().invertY(kind == "mag")
         pl.addItem(pg.LinearRegionItem(values=((nm.lo - c) * 1440, (nm.hi - c) * 1440), movable=False,
                                        brush=pg.mkBrush(255, 255, 255, 18)))
         L = [f"{name}   {tr('nm_status')}: " + (tr("nm_ok") if nm.complete else tr("nm_" + (nm.note or "partial")))]
@@ -141,13 +144,13 @@ class NightMinimaDialog(QDialog):
             # Mikulášekov profil pre názornosť
             try:
                 mm = (t >= c - 1.6 * hw) & (t <= c + 1.6 * hw)
-                f = y[mm] if self._kind == "mag" else -y[mm]
+                f = y[mm] if kind == "mag" else -y[mm]
                 T, _s, p = MN.mik_fit(t[mm], f, None if e is None else e[mm], nm.t_guess)
                 if p is not None:
                     tm = np.linspace(t[mm].min(), t[mm].max(), 400)
                     from ..core.ebmodel import psi_mik
                     yy = p[1] + p[2] * psi_mik(tm - p[0], p[3], p[4], p[5]) + (p[6] * (tm - t[mm].mean()) if len(p) > 6 else 0)
-                    pl.line((tm - c) * 1440, yy if self._kind == "mag" else -yy, color="#BA68C8", width=2, clear=False)
+                    pl.line((tm - c) * 1440, yy if kind == "mag" else -yy, color="#BA68C8", width=2, clear=False)
             except Exception:  # noqa: BLE001
                 pass
             L += ["", f"T = {nm.time:.6f} ± {nm.sigma:.6f} d  (± {nm.sigma * 1440:.2f} min)",
@@ -210,7 +213,7 @@ class BatchNightDialog(NightMinimaDialog):
         QDialog.__init__(self, mw)
         self.mw = mw; self.oct = getattr(mw, "octab", None)
         self.setWindowTitle(tr("bm_title")); self.resize(1350, 780)
-        self.rows = []; self.items = []; self._data = {}; self._kind = "mag"
+        self.rows = []; self.items = []; self._data = {}; self._kinds = {}; self._kind = "mag"
         v = QVBoxLayout(self)
         self.lbl = QLabel(tr("bm_help")); self.lbl.setWordWrap(True); v.addWidget(self.lbl)
         sp = QSplitter(Qt.Horizontal); v.addWidget(sp, 1)
@@ -298,7 +301,7 @@ class BatchNightDialog(NightMinimaDialog):
         if it["nm"] is None or it["data"] is None:
             self.pl.clear(); self.txt.setPlainText(f"{it['star']}: {it['error'] or tr('bm_nomin')}"); return
         t, y, e, kind = it["data"]
-        self._data = {it["star"]: (t, y, e)}; self._kind = kind
+        self._data = {it["star"]: (t, y, e)}; self._kinds = {}; self._kind = kind
         NightMinimaDialog._show(self, r)
         extra = [f"{tr('bm_file')}: {it['file']}", f"{tr('bm_ts')}: {it.get('ts', '')}"]
         if it.get("P"):
