@@ -16,7 +16,7 @@ from .model import Dataset
 
 ARRAYS = ("t", "y", "e", "active", "t_raw", "y_raw", "e_raw")
 SCALARS = ("name", "time_system", "value_kind", "band", "observer", "source", "color", "include",
-           "time_offset", "value_offset")
+           "time_offset", "value_offset", "exposure_s")
 LIMIT = 40
 BUDGET_MB = 400.0
 

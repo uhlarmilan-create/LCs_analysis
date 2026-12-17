@@ -76,12 +76,12 @@ T = {
     "pal_tab": ("Karta", "Tab"), "pal_count": ("{n} z {t} příkazů", "{n} of {t} commands"),
     "oc_swinger": ("SWINGERsim (export / model)…", "SWINGERsim (export / model)…"),
     "sw_title": ("Propojení se SWINGERsim", "Link with SWINGERsim"),
-    "sw_help": ("Export pro N-body simulátor SWINGERsim: tabulka minim (fit.minima), světelná křivka (fit.lc, BJD_TDB, "
-                "normovaný tok) a kostra konfigurace fit YAML (hmotnosti doplňte). Výsledek fitu (stage1_oc.csv, "
-                "stage2_residuals.csv nebo předpovědi) lze načíst zpět a zobrazit v O−C.",
-                "Export for the N-body simulator SWINGERsim: table of minima (fit.minima), light curve (fit.lc, BJD_TDB, "
-                "normalised flux) and a skeleton fit YAML (fill in the masses). The fit result (stage1_oc.csv, "
-                "stage2_residuals.csv or predictions) can be loaded back and shown in the O−C."),
+    "sw_help": ("Export pro N-body simulátor SWINGERsim: tabulka minim (fit.minima), světelné křivky (fit.lc, BJD_TDB, "
+                "normovaný tok; jeden soubor na filtr a expozici) a kostra konfigurace fit YAML (hmotnosti doplňte). "
+                "Výsledek fitu (stage1_oc.csv, stage2_residuals.csv nebo předpovědi) lze načíst zpět a zobrazit v O−C.",
+                "Export for the N-body simulator SWINGERsim: table of minima (fit.minima), light curves (fit.lc, BJD_TDB, "
+                "normalised flux; one file per band and exposure) and a skeleton fit YAML (fill in the masses). "
+                "The fit result (stage1_oc.csv, stage2_residuals.csv or predictions) can be loaded back and shown in the O−C."),
     "sw_dir": ("Složka", "Folder"), "sw_base": ("Název souborů", "File name"), "sw_pair": ("Pár (dvojhvězda)", "Pair (binary)"),
     "sw_append": ("Přidat minima do existující tabulky (druhý pár 2+2)", "Append minima to an existing table (second pair of a 2+2)"),
     "sw_lc": ("Exportovat i světelnou křivku", "Export the light curve too"),
@@ -94,6 +94,20 @@ T = {
     "sw_done_min": ("Minima: {n} → {f}", "Minima: {n} → {f}"),
     "sw_noerr": (" ({n} bez chyby – SWINGERsim je vynechá)", " ({n} without an error – SWINGERsim leaves them out)"),
     "sw_done_lc": ("Křivka: {n} bodů, {s} segmentů → {f}", "Light curve: {n} points, {s} segments → {f}"),
+    "sw_done_lc2": ("Křivka {b}, expozice {e} min (n_sub {k}): {n} bodů, počet sad {s} → {f}",
+                    "Light curve {b}, exposure {e} min (n_sub {k}): {n} points, sets {s} → {f}"),
+    "sw_skip_band": ("Vynecháno: {s} – filtr „{b}“ SWINGERsim nezná ({l}).",
+                     "Left out: {s} – SWINGERsim has no passband '{b}' ({l})."),
+    "sw_skip_empty": ("Vynecháno: {s} – žádné body (okna kolem minim?).", "Left out: {s} – no points (windows around minima?)."),
+    "sw_exp_unknown": ("Pozor: {s} – expozice bodu neznámá, zapsána 0 (model bez rozmazání; doplňte ve Vlastnostech sady)",
+                       "Note: {s} – exposure of a point unknown, written as 0 (no smearing; set it in the set's Properties)"),
+    "sw_exp_nobin": (", nebinováno", ", not binned"),
+    "sw_mixed_ts": ("Zahrnuté sady mají různé časové systémy – minima nelze označit. Převeďte sady na jeden systém "
+                    "(Úpravy → Převod časového systému…), nejlépe BJD_TDB.",
+                    "The included sets have different time systems – the minima cannot be labelled. Convert the sets to "
+                    "one system (Edit → Convert time system…), preferably BJD_TDB."),
+    "sw_nolc": ("Žádná křivka pro SWINGERsim (filtry nebo body chybí).", "No light curve for SWINGERsim (no usable band or points)."),
+    "exposure_s": ("Expozice bodu (0 = neznámá)", "Exposure of a point (0 = unknown)"),
     "sw_done_yaml": ("Konfigurace: {f}", "Configuration: {f}"),
     "sw_run": ("Spusťte (WSL): swingersim fit {f}   – předtím doplňte hmotnosti (TODO).",
                "Run (WSL): swingersim fit {f}   – fill in the masses (TODO) first."),

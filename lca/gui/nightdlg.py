@@ -169,7 +169,7 @@ class NightMinimaDialog(QDialog):
         for r in rows:
             name, nm = self.rows[r]
             if nm.complete and np.isfinite(nm.time):
-                ms.append(oc.MinTime(nm.time, nm.sigma, nm.kind or "p", f"noc:{name}"))
+                ms.append(oc.MinTime(nm.time, nm.sigma, nm.kind or "p", f"noc:{name}", method=MN.method_label(nm)))
         if not ms:
             return
         self.oct._add_parsed(ms)

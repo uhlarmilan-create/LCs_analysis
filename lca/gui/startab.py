@@ -302,17 +302,23 @@ class StarTab(QWidget):
         return systems.pop() if len(systems) == 1 else "BJD_TDB"
 
     def _add_sets(self, items):
-        """items: list (name, t_bjd, mag, err, band, source, color)."""
+        """items: list (name, t_bjd, mag, err, band, source, color[, extra]); extra = info z čítania
+        (exposure_s = doba bodu, time_note = poznámka k času) – ide do sady a jej histórie."""
         ra, dec = self._coords()
         target = self._target_system()
         n = 0
         old = list(self.mw.project.datasets); new = []
-        for name, t, m, e, band, src, col in items:
+        for it in items:
+            name, t, m, e, band, src, col = it[:7]
+            extra = it[7] if len(it) > 7 and isinstance(it[7], dict) else {}
             if len(t) == 0:
                 continue
             tt = timesys.convert(t, "BJD_TDB", target, ra, dec) if target != "BJD_TDB" else t
-            d = Dataset(name=name, t=tt, y=m, e=e, time_system=target, value_kind="mag", band=band, source=src, color=col)
+            d = Dataset(name=name, t=tt, y=m, e=e, time_system=target, value_kind="mag", band=band, source=src, color=col,
+                        exposure_s=extra.get("exposure_s"))
             d.history.append(f"{src}: {len(t)} b.")
+            if extra.get("time_note"):
+                d.history.append(str(extra["time_note"]))
             self.mw.project.add(d); n += 1; new.append(d)
         if n and self.cb_align.isChecked():
             self._auto_align(old, new)
@@ -392,7 +398,7 @@ class StarTab(QWidget):
                 t, m, e, info = S.read_tess_fits(path, quality_zero=q0)
                 col = S.TESS_COLORS[p["sector"] % len(S.TESS_COLORS)]
                 out.append((f"{name} TESS s{p['sector']} {p['pipeline']} {p['exptime']}s", t, m, e, "TESS",
-                            f"TESS {p['pipeline']}", col))
+                            f"TESS {p['pipeline']}", col, {"exposure_s": info.get("exposure_s") or p.get("exptime") or None}))
                 cb((i + 1) / len(sel))
             return out
         self.mw.start_job(job, self._add_sets, tr("st_tess_get"))
@@ -444,7 +450,8 @@ class StarTab(QWidget):
                 q = info.get("quarter") if info.get("quarter") is not None else p["quarter"]
                 col = S.KEPLER_COLORS[int(q) % len(S.KEPLER_COLORS)]
                 tag = f"Q{q}" + (f" {p['stamp'][:8]}" if p["cadence"] == "SC" else "")
-                out.append((f"{name} Kepler {tag} {p['cadence']}", t, m, e, "Kp", f"Kepler {p['cadence']}", col))
+                out.append((f"{name} Kepler {tag} {p['cadence']}", t, m, e, "Kp", f"Kepler {p['cadence']}", col,
+                            {"exposure_s": info.get("exposure_s") or p.get("exptime") or None}))
                 cb((i + 1) / len(sel))
             return out
         self.mw.start_job(job, self._add_sets, tr("st_kep_get"))
@@ -514,7 +521,8 @@ class StarTab(QWidget):
             out = []
             for i, (k, (t, m, e, info)) in enumerate(sorted(res.items())):
                 col = colors.get(k) if isinstance(colors, dict) else colors[i % len(colors)]
-                out.append((f"{name} {label(k, info)}", t, m, e, str(info.get("filter", k)), src, col or "#FFFFFF"))
+                out.append((f"{name} {label(k, info)}", t, m, e, str(info.get("filter", k)), src, col or "#FFFFFF",
+                            {"exposure_s": info.get("exposure_s"), "time_note": info.get("time_note")}))
             return out
         self.mw.start_job(job, self._add_ztf, title)
 

@@ -71,19 +71,30 @@ class SwingerDialog(QDialog):
         try:
             P, T0, ph = o.s_p.value(), o.s_t0.value(), o.s_ph.value()
             mpath = os.path.join(folder, f"minima_{base}.csv")
-            if o.mins:
+            if o.mins and mw._ts_label() == "?":
+                L.append(tr("sw_mixed_ts"))
+            elif o.mins:
                 n, no_err = swinger.write_minima(mpath, o.mins, pair, mw._ts_label(), st.ra_deg, st.dec_deg, st.name,
                                                  append=self.cb_append.isChecked())
                 L.append(tr("sw_done_min", n=n, f=mpath) + (tr("sw_noerr", n=no_err) if no_err else ""))
             else:
                 L.append(tr("sw_nomin"))
-            lpath = None
+            entries = []
             if self.cb_lc.isChecked() and mw.project.datasets:
-                lpath = os.path.join(folder, f"lc_{base}_{pair}.csv")
                 hw = self.s_win.value()
-                npts, nseg = swinger.write_lc(lpath, mw.project, self.s_bin.value(), P if P > 0 else None,
-                                              T0 if P > 0 else None, ph, hw if P > 0 else 0.0)
-                L.append(tr("sw_done_lc", n=npts, s=nseg, f=lpath))
+                entries, skipped, notes = swinger.write_lcs(folder, base, pair, mw.project, self.s_bin.value(),
+                                                            P if P > 0 else None, T0 if P > 0 else None, ph,
+                                                            hw if P > 0 else 0.0)
+                for x in entries:
+                    L.append(tr("sw_done_lc2", n=x["n"], s=x["segments"], b=x["band"], e=f"{x['exposure_min']:g}",
+                                k=x["n_sub"], f=x["file"]))
+                for name, why, band in skipped:
+                    L.append(tr("sw_skip_band", s=name, b=band, l=", ".join(swinger.SW_BANDS)) if why == "band"
+                             else tr("sw_skip_empty", s=name))
+                for name, what in notes:
+                    L.append(tr("sw_exp_unknown", s=name) + (tr("sw_exp_nobin") if what == "unknown_nobin" else ""))
+                if not entries:
+                    L.append(tr("sw_nolc"))
             if self.cb_yaml.isChecked() and P > 0 and o.mins:
                 P3, e = self._derived()
                 pairs = {pair: P}
@@ -93,8 +104,7 @@ class SwingerDialog(QDialog):
                     pairs = dict(sorted(pairs.items()))
                 ypath = os.path.join(folder, f"{base}_fit.yaml")
                 ts = "BJD_TDB" if mw._ts_label() not in ("HJD_UTC", "JD_UTC") else mw._ts_label()
-                swinger.write_config(ypath, st, pairs, mpath, lpath, P3=P3, e=e, time_system=ts,
-                                     exposure_min=self.s_bin.value())
+                swinger.write_config(ypath, st, pairs, mpath, P3=P3, e=e, time_system=ts, lc=entries)
                 L.append(tr("sw_done_yaml", f=ypath))
                 L.append(tr("sw_run", f=os.path.basename(ypath)))
         except Exception as ex:  # noqa: BLE001

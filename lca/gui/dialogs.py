@@ -197,6 +197,8 @@ class DatasetPropsDialog(_Tips, QDialog):
         self.observer = QLineEdit(ds.observer); f.addRow(tr("observer"), self.observer)
         self.dt = _dspin(ds.time_offset, -1e6, 1e6, 6, 0.001); f.addRow(tr("col_dt"), self.dt)
         self.dm = _dspin(ds.value_offset, -1e6, 1e6, 5, 0.01); f.addRow(tr("col_dm"), self.dm)
+        self.exp = _dspin(float(ds.exposure_s or 0.0), 0.0, 86400.0, 3, 10.0); self.exp.setSuffix(" s")
+        f.addRow(tr("exposure_s"), self.exp)
         self.kind = QComboBox(); self.kind.addItem(tr("mag"), "mag"); self.kind.addItem(tr("flux"), "flux")
         self.kind.setCurrentIndex(0 if ds.value_kind == "mag" else 1); f.addRow(tr("value_kind"), self.kind)
         self.color = QPushButton(ds.color); self.color.setStyleSheet(f"background:{ds.color}; color:black")
@@ -216,6 +218,7 @@ class DatasetPropsDialog(_Tips, QDialog):
         d.name = self.name.text().strip() or d.name; d.band = self.band.text().strip()
         d.observer = self.observer.text().strip(); d.time_offset = self.dt.value()
         d.value_offset = self.dm.value(); d.value_kind = self.kind.currentData(); d.color = self.color.text()
+        d.exposure_s = self.exp.value() if self.exp.value() > 0 else None
 
 
 class _ApplyToMixin:

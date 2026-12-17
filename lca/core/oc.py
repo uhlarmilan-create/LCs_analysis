@@ -40,17 +40,20 @@ class MinTime:
     source: str = ""
     use: bool = True
     auto: bool = False           # vyradené automaticky (odľahlé), nie používateľom
+    method: str = ""             # ako čas vznikol (night:kvw+mik…, eb-model, p+s, zo súboru); "" = neznáme
 
     def as_dict(self):
         d = {"t": self.time, "s": self.sigma, "k": self.kind, "src": self.source, "use": self.use}
         if self.auto:
             d["auto"] = True
+        if self.method:
+            d["m"] = self.method
         return d
 
     @staticmethod
     def from_dict(d):
         return MinTime(float(d["t"]), float(d.get("s", 0.0)), d.get("k", "p"), d.get("src", ""),
-                       bool(d.get("use", True)), bool(d.get("auto", False)))
+                       bool(d.get("use", True)), bool(d.get("auto", False)), str(d.get("m", "")))
 
 
 _NUM = re.compile(r"[-+]?\d+(?:[.,]\d+)?(?:[eE][-+]?\d+)?")
@@ -547,7 +550,7 @@ def mean_ps(mins, T0, P, phII=0.5):
                 used_s.add(ks)
                 tm = 0.5 * (mp.time + ms.time) - 0.5 * P * dE
                 sg = 0.5 * np.hypot(mp.sigma, ms.sigma) if (mp.sigma > 0 and ms.sigma > 0) else 0.0
-                out.append(MinTime(float(tm), float(sg), "p", "p+s", True))
+                out.append(MinTime(float(tm), float(sg), "p", "p+s", True, method="p+s mean"))
                 break
     return out
 
@@ -582,7 +585,7 @@ def bootstrap(mins, T0, P, model: OCModel, fit0: OCFit, phII=0.5, n_boot=100, se
     vals = []
     for b in range(n_boot):
         tb = tm + rng.choice(res, len(res), replace=True)
-        mb = [MinTime(float(x), m.sigma, m.kind, m.source) for x, m in zip(tb, use)]
+        mb = [MinTime(float(x), m.sigma, m.kind, m.source, method=m.method) for x, m in zip(tb, use)]
         try:
             fb = fit(mb, T0, P, model, phII, starts=[{k: p0[k] for k in fit0.names if k not in ("T0", "P", "Q")}])
             vals.append(fb.values)
@@ -607,7 +610,7 @@ def fit_clean(mins, T0, P, model: OCModel, phII=0.5, k=5.0, max_iter=4, max_frac
     |r − medián| > k·1.4826·MAD rezíduí a zároveň (pri známych chybách) |r| > 3σ. Najviac max_frac použitých
     miním, aspoň (počet parametrov + 3) zostáva. Vracia (fit, indexy vyradených miním v zozname mins).
     Vstupný zoznam sa nemení."""
-    work = [MinTime(m.time, m.sigma, m.kind, m.source, m.use) for m in mins]
+    work = [MinTime(m.time, m.sigma, m.kind, m.source, m.use, method=m.method) for m in mins]
     idx_used = [i for i, m in enumerate(work) if m.use]
     n_used = len(idx_used)
     out = []
@@ -832,7 +835,8 @@ def parse_minima_table(text, source=""):
         for j in (iobs, ifl, imet):
             if j is not None and j < len(p) and p[j]:
                 src.append(p[j])
-        out.append(MinTime(t, sig, kind, ", ".join(src)))
+        met = p[imet] if imet is not None and imet < len(p) else ""
+        out.append(MinTime(t, sig, kind, ", ".join(src), method=met))
     return out, ts
 
 

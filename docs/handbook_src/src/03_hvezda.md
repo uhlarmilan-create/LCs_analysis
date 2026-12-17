@@ -124,7 +124,7 @@ Maska kvality u Keplera je stejná jako výchozí maska balíčku *lightkurve*: 
 | **Pan‑STARRS** | – | Pan‑STARRS1 DR2 (g, r, i, z, y): málo bodů, základna 2010–2014; hvězdy jasnější než ≈ 13 mag se vyřadí (saturace). |
 | **Gaia DR3 epochy** | – | Epochová fotometrie G, BP, RP (2014–2017); čas TCB se převede na BJD<sub>TDB</sub>. Jen pro zdroje s epochovou fotometrií. |
 | **SuperWASP** | – | SuperWASP DR1 (2004–2008), detrendovaný tok; každá kamera je samostatná sada (jiný nulový bod). |
-| **TESSCut (FFI)** – sektory, velikost výřezu [px], **Stáhnout a změřit** | prázdné = všechny, 15 px | Výřez z plných snímků TESS a vlastní aperturní fotometrie s odečtením pozadí. Pro hvězdy bez křivky SPOC/QLP nebo pro kontrolu kontaminace. |
+| **TESSCut (FFI)** – sektory, velikost výřezu [px], **Stáhnout a změřit** | prázdné = všechny, 15 px | Výřez z plných snímků TESS a vlastní aperturní fotometrie s odečtením pozadí. Pro hvězdy bez křivky SPOC/QLP nebo pro kontrolu kontaminace. Čas se přepočte na BJD<sub>TDB</sub> hvězdy (viz níže). |
 | **ATLAS** – API token, **Získat token…** | – | Token pro ATLAS forced photometry. „Získat token…“ ho jednorázově vytvoří ze jména a hesla; heslo se neukládá. |
 | **Stáhnout ATLAS (fronta, může trvat minuty)** | – | Odešle úlohu do fronty serveru ATLAS (filtry c, o, od roku 2015), počká na výsledek, stáhne ho a úlohu smaže. |
 | **Načíst soubor ATLAS…** | – | Načte výsledek ATLAS stažený ručně. |
@@ -139,6 +139,7 @@ Maska kvality u Keplera je stejná jako výchozí maska balíčku *lightkurve*: 
 - **Poloměr 1.5″:** malý schválně – ZTF má úhlové rozlišení ≈ 2″ a větší poloměr by přimíchal sousední hvězdy. Zvětšete jen když hvězda nic nevrátí (vysoký vlastní pohyb).
 - **Saturace:** jasné hvězdy (ZTF < 12.5 mag, Pan‑STARRS < 13 mag) mají zkreslené hloubky – raději je vynechejte, než aby zkazily periodu.
 - **TESSCut:** když hvězda nemá křivku SPOC ani QLP, nebo když máte podezření na kontaminaci (můžete zmenšit výřez a ověřit, zda se signál nepřesouvá na sousední hvězdu).
+- **Čas TESSCut:** sloupec TIME plných snímků je barycentrický čas pro jeden pevný směr v obraze, ne pro hvězdu (Handberg et al. 2021, AJ 162, 170, kap. 3.3); rozdíl je sekundy až desítky sekund a mění se se sektorem i během roku, takže v O−C by vypadal jako změna časování. Program proto čas opraví: $t_\mathrm{sc} = \mathrm{TIME} - \mathrm{TIMECORR}$ je čas na palubě a čas hvězdy je $t_\mathrm{sc} + \mathbf r\cdot\hat{\mathbf n}/c$, kde $\mathbf r$ je barycentrická poloha středu Země (astropy) a $\hat{\mathbf n}$ směr ke hvězdě. Poloha TESS vůči Zemi (do ≈ 60 poloměrů Země) se zanedbává, chyba je nejvýš 1.3 s. Historie sady ukáže rozsah opravy (např. „+21.0 to +44.8 s“); bez sloupce TIMECORR zůstane TIME a historie na to upozorní. Křivky SPOC 2 min a 20 s mají čas pro hvězdu už z pipeline.
 - **ATLAS:** slabší hvězdy (do ≈ 18 mag) a základna od roku 2015; fronta je pomalá, proto jako doplněk.
 
 </div>

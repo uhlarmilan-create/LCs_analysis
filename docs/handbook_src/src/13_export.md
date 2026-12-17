@@ -61,20 +61,52 @@ SWINGERsim je N‑body simulátor násobných hvězdných soustav (trojhvězdy, 
 | **Název souborů** | jméno hvězdy | Základ názvů souborů. |
 | **Pár (dvojhvězda)** | A | Označení páru v SWINGERsim (A, B). |
 | **Přidat minima do existující tabulky (druhý pár 2+2)** | vypnuto | Minima se připíší k existujícímu souboru minim (druhý pár kvadrupletu z jiného projektu nebo z Rozkladu). |
-| **Exportovat i světelnou křivku** | zapnuto | Zapíše i soubor `lc_…csv`. |
-| **Binování křivky [min]** | 0 | Vážené průměry v koších (0 = bez binování). |
+| **Exportovat i světelnou křivku** | zapnuto | Zapíše soubory `lc_…csv` – jeden na každý filtr a expozici (viz níže). |
+| **Binování křivky [min]** | 0 | Spojí vždy $n$ = šířka/expozice sousedních bodů bez mezery do jednoho (stejné váhy, neúplné skupiny vypadnou). 0 = bez binování. Sady s neznámou expozicí se nebinují. |
 | **Jen okna kolem minim ± (fáze, 0 = vše)** | 0 | Vypustí mimozákrytové části (např. 0.05 = ±0.05 fáze kolem p i s). |
 | **Vytvořit kostru konfigurace fit YAML** | zapnuto | Zapíše `…_fit.yaml`. |
 | **Perioda druhého páru (2+2, 0 = trojhvězda)** | 0 | Nenulová = kostra pro 2+2. |
-| **Exportovat** | – | Zapíše soubory a vypíše souhrn (počet minim, bodů, varování). |
+| **Exportovat** | – | Zapíše soubory a vypíše souhrn: počet minim, každý soubor křivky s filtrem, expozicí a `n_sub`, vynechané sady a sady s neznámou expozicí. |
 | **Načíst model SWINGERsim do O−C…** | – | Načte výsledek simulátoru a zobrazí ho v grafu O−C fialově. |
 | **Zavřít** | – | Zavře dialog. |
 
 | Soubor | Obsah | Formát |
 |---|---|---|
 | `minima_<název>.csv` | tabulka minim (fit.minima) | `pair,type,time,sigma,source,method` + `# time_system: BJD_TDB` |
-| `lc_<název>_<pár>.csv` | světelná křivka (fit.lc) | `time,flux,sigma,segment`, čas BJD<sub>TDB</sub>, tok normovaný mediánem |
-| `<název>_fit.yaml` | kostra konfigurace | topologie, dráhy, odkazy na soubory, stage1 |
+| `lc_…_<filtr>_<E>min.csv` | světelná křivka (fit.lc), jeden soubor na filtr a expozici $E$; celé jméno `lc_<název>_<pár>_<filtr>_<E>min.csv` | `time,flux,sigma,segment`, čas BJD<sub>TDB</sub>, tok normovaný mediánem každé sady, segment = sada |
+| `<název>_fit.yaml` | kostra konfigurace | topologie, dráhy, odkazy na soubory (každá křivka se svým `band`, `exposure_min`, `n_sub`), stage1 |
+
+Sloupec `method` říká, jak čas minima vznikl: `LCA:night:kvw+mik…` (minimum z jedné noci – vážený průměr uvedených metod), `LCA:eb-model` (model zákrytů), `LCA:p+s mean` (průměr primárního a sekundárního), `LCA:<metoda>` ze sloupce importované tabulky, jinak `LCs_analysis`. Minima musí mít stejný časový systém jako zahrnuté sady; když se sady liší (např. BJD<sub>TDB</sub> a HJD), dialog tabulku minim nezapíše a vyzve k převodu (Úpravy → Převod časového systému…).
+
+### Filtry a expozice křivek
+
+Jeden záznam `fit.lc` v SWINGERsim má **jeden filtr** a **jednu dobu expozice** `exposure_min`, přes kterou SWINGERsim model rozmaže (průměr `n_sub` bodů modelu v expozici). Proto se sady zapisují do souborů podle dvojice (filtr, expozice).
+
+| Filtr sady | Filtr SWINGERsim |
+|---|---|
+| `TESS`, `T` | `TESS` |
+| `U`, `B`, `V` (velká písmena) | `U`, `B`, `V` (Johnson) |
+| `R`, `Rc`, `I`, `Ic` | `R`, `I` (Cousins) |
+| `G`, `BP`, `RP` ze zdroje Gaia | `Gaia_G`, `Gaia_BP`, `Gaia_RP` |
+| ostatní (Kepler `Kp`, ZTF, ASAS‑SN `g`, Sloan `u g r i z`, ATLAS `c o`, bez filtru `CV`) | sada se **vynechá** – SWINGERsim tento filtr nezná |
+
+Malá písmena `u g r i z` jsou filtry Sloan, ne Johnson-Cousins, a proto se nepřevádějí.
+
+**Expozice bodu** je doba, přes kterou je jeden bod průměrem světla. U TESS a Kepler ji program vyplní sám z hlavičky FITS (`TIMEDEL`, kadence: snímky 2 s / 6 s se sčítají po celou kadenci): SPOC 120 s nebo 20 s, FFI 1800, 600 nebo 200 s, Kepler LC 1765.5 s. U vlastních dat a ostatních přehlídek je neznámá – zadejte ji ve **Vlastnostech sady** (kap. 2). Neznámá expozice se zapíše jako 0 (model bez rozmazání) a dialog na to upozorní.
+
+**Binování se známým oknem.** Průměr $n$ sousedních expozic bez mezery je průměr světla od začátku první do konce poslední expozice, tedy přes okno
+
+$$
+W = (t_n - t_1) + E,
+$$
+
+kde $E$ je expozice a $t_1, t_n$ časy prvního a posledního bodu skupiny; u TESS a Kepler (expozice = kadence) přesně $W = nE$. Proto se body spojují s **rovnými vahami** (vážený průměr by okno zdeformoval) a jen celé skupiny $n = \mathrm{round}(\text{šířka}/E)$ bodů bez mezery (rozdíl časů > 1.5 kadence = mezera). Čas binovaného bodu je průměr časů skupiny = střed okna. Do YAML jde `exposure_min` = $W$ (medián skupin) a
+
+$$
+n_\mathrm{sub} = \min\bigl(15,\ \max(1,\ \lceil W / 2\ \mathrm{min}\rceil)\bigr),
+$$
+
+tj. body modelu nejvýš 2 min od sebe (15 je horní mez SWINGERsim). Chyba binovaného bodu je $\max\bigl(\sqrt{\textstyle\sum\sigma_i^2}/n,\ s/\sqrt n\bigr)$, $s$ = rozptyl bodů ve skupině.
 
 Magnitudy se převádějí na normovaný tok
 
@@ -86,14 +118,17 @@ $$
 
 Kostra YAML: 1 pár → `topology: custom`, `hierarchy: {out: [A, m3], A: [m1, m2]}`; 2 páry → `topology: "2+2"`. Perioda vnitřního páru z efemeridy, excentricita z modelu zákrytů (e > 0 → do stage1 i `apsidal`), P₃ z fitu LTTE (jinak 1000 d s TODO). **Hmotnosti jsou zástupné (1.0, TODO)** – doplňte je před `swingersim fit`. Souřadnice jdou do `fit.coordinates`.
 
-Zpětné načtení čte `stage1_oc.csv` (model = time − residual_d), `stage2_residuals.csv` (model_bjd) i `*_predictions.csv` (bjd_tdb). Ověření řetězce: umělá trojhvězda s P₃ = 1500 d a LTTE 518 s → SWINGERsim stage1 dal P₃ = 1499.5 ± 1.6 d, K = 516.6 s.
+Zpětné načtení čte `stage1_oc.csv` (model = time − residual_d), `stage2_residuals.csv` (model_bjd), `stage1_predictions.csv` (time_bjd_tdb) i `stage2_predictions.csv` (bjd_tdb). Ověření řetězce: umělá trojhvězda s P₃ = 1500 d a LTTE 518 s → SWINGERsim stage1 dal P₃ = 1499.5 ± 1.6 d, K = 516.6 s.
+
+Ověření expozice (v0.19.1): křivka soustavy 2+2 z příkladů SWINGERsim, spočtená jako 2min body (sada TESS 120 s) a 10min body (FFI 600 s), exportovaná s binováním 10 min. SWINGERsim s `exposure_min: 10`, `n_sub: 5` z exportu se s daty shoduje do 4.4·10⁻⁶ relativního toku (s `n_sub` 15 do 4·10⁻⁷); model bez rozmazání se liší až o 1.5·10⁻⁴ (hloubka zákrytu 3 %).
 
 <div class="why">
 
 **Proč a kdy – SWINGERsim**
 
 - **Kdy:** když analytické LTTE nestačí – třetí těleso blízko (poměr P₃/P malý, dynamické rušení), mění se hloubka zákrytů (precese a změna sklonu), nebo jde o 2+2, kde oba páry obíhají kolem společného těžiště.
-- **Proč binování a „jen okna kolem minim“:** N‑body fit je náročný; mimozákrytové části nesou málo informace o časování. Vypuštěním a binováním se fit zrychlí řádově bez ztráty přesnosti.
+- **Proč binování a „jen okna kolem minim“:** N‑body fit je náročný; mimozákrytové části nesou málo informace o časování. Vypuštěním a binováním se fit zrychlí řádově bez ztráty přesnosti – pokud model zná okno bodu, proto binování skupin se známou expozicí.
+- **Proč jeden soubor na filtr a expozici:** hloubka zákrytu závisí na filtru (barvy složek) a tvar minima na expozici. Model s jinou expozicí, než mají data, zkreslí sklon a poloměry; 30min body FFI brané jako okamžité zplošťují minima.
 - **Proč kostra YAML s TODO:** hmotnosti z fotometrie určit nejde. Program je nevymýšlí – musíte je doplnit z literatury nebo spektroskopie.
 - **Načíst model zpět:** porovnáte N‑body model s naměřeným O−C v jednom grafu, včetně předpovědi do budoucna.
 

@@ -4,7 +4,7 @@
 eclipsing‑binary models, times of minima and O−C diagrams, with data from your own telescope or from
 TESS, Kepler, ZTF, ASAS‑SN and other surveys.
 
-Version **0.19.0** · Python · PySide6 (Qt) + pyqtgraph · user interface in **Czech and English** · [MIT License](LICENSE)
+Version **0.19.1** · Python · PySide6 (Qt) + pyqtgraph · user interface in **Czech and English** · [MIT License](LICENSE)
 
 📘 **User handbook (Czech):** [PDF](docs/LCs_analysis_Handbook_CZ.pdf) ·
 [HTML (single file, download and open)](docs/LCs_analysis_Handbook_CZ.html) ·
@@ -30,7 +30,7 @@ Version **0.19.0** · Python · PySide6 (Qt) + pyqtgraph · user interface in **
 | **O−C (F8)** | Linear and quadratic ephemeris, light‑time effect (Irwin), apsidal motion (exact Kepler solution), BIC model comparison, bootstrap; predictions of minima. |
 | **Decomposition (F9)** | Splits complex systems into components (2+2 quadruples, eclipsing binary + pulsations). |
 | **Field / night** | Processes a whole folder of one night of ground‑based photometry (e.g. VYVAR output), one card per star with minimum and O−C; can watch the folder for new files. |
-| **Output** | Project files `.lcaproj`, HTML star report (Ctrl+R), export to SWINGERsim, command palette (Ctrl+K). |
+| **Output** | Project files `.lcaproj`, HTML star report (Ctrl+R), export to SWINGERsim (minima, light curves per passband and exposure, skeleton fit YAML; model and predictions loaded back into the O−C), command palette (Ctrl+K). |
 
 ## Installation
 

@@ -112,7 +112,8 @@ def read_tess_fits(path, flux="auto", quality_zero=True):
         kepler = str(hd0.get("TELESCOP", "")).strip().upper() == "KEPLER" or "KEPLERID" in hd0
         info = {"sector": hd0.get("SECTOR"), "tmag": hd0.get("KEPMAG") if kepler else hd0.get("TESSMAG"),
                 "tic": hd0.get("TICID") or hd0.get("OBJECT"), "flux_col": flux, "n_all": len(f),
-                "mission": "Kepler" if kepler else "TESS", "quarter": hd0.get("QUARTER"), "kic": hd0.get("KEPLERID")}
+                "mission": "Kepler" if kepler else "TESS", "quarter": hd0.get("QUARTER"), "kic": hd0.get("KEPLERID"),
+                "exposure_s": cadence_s(hd1.get("TIMEDEL"), np.array(d["TIME"], float))}
     ok = np.isfinite(t) & np.isfinite(f) & (f > 0)
     if quality_zero:
         # Kepler: príznaky rolling band, kozmické žiarenie v kolaterále ap. označujú ~35 % dobrých bodov →
@@ -654,6 +655,43 @@ def parse_atlas(text, ra, dec, max_err=0.2, min_snr=5.0):
     return out
 
 
+def cadence_s(timedel_d=None, time_d=None):
+    """Doba jedného bodu [s]: TIMEDEL z hlavičky FITS (kadencia v dňoch), inak medián rozdielov časov.
+    Pri TESS a Kepler sa snímky (2 s, 6 s) sčítavajú počas celej kadencie, takže okno, cez ktoré je
+    bod priemerom svetla, je kadencia. None, ak sa nedá určiť."""
+    try:
+        v = float(timedel_d)
+        if np.isfinite(v) and v > 0:
+            return round(v * 86400.0, 3)
+    except (TypeError, ValueError):
+        pass
+    if time_d is not None:
+        dt = np.diff(np.asarray(time_d, float)[np.isfinite(time_d)])
+        dt = dt[dt > 0]
+        if len(dt) >= 3:
+            return round(float(np.median(dt)) * 86400.0, 3)
+    return None
+
+
+C_KM_S = 299792.458
+
+
+def tess_target_time(time_btjd, timecorr_d, ra, dec, bjdref=2457000.0):
+    """BJD_TDB hviezdy z časov FFI / TESScut. TIME v FFI je barycentrický čas pre jeden pevný smer
+    v obraze, nie pre hviezdu (Handberg a kol. 2021, AJ 162, 170, kap. 3.3); stĺpec TIMECORR je
+    korekcia, ktorá sa k času na palube pripočítala. Čas na palube t_sc = TIME − TIMECORR; čas
+    hviezdy = t_sc + r·n/c, r = barycentrická poloha stredu Zeme (astropy), n = smer k hviezde.
+    Poloha TESS voči Zemi (do ~60 R_Z) sa zanedbáva: chyba ≤ 1.3 s."""
+    from astropy import units as u
+    from astropy.coordinates import get_body_barycentric
+    from astropy.time import Time
+    t_sc = np.asarray(time_btjd, float) - np.asarray(timecorr_d, float) + float(bjdref)
+    r = get_body_barycentric("earth", Time(t_sc, format="jd", scale="tdb")).xyz.to_value(u.km).T
+    a, d = np.radians(float(ra)), np.radians(float(dec))
+    n = np.array([np.cos(d) * np.cos(a), np.cos(d) * np.sin(a), np.sin(d)])
+    return t_sc + (r @ n) / C_KM_S / 86400.0
+
+
 # ------------------------------------------------------------------ TESSCut (vlastná fotometria z FFI)
 def tesscut_sectors(ra, dec):
     import json
@@ -686,16 +724,33 @@ def tesscut_download(ra, dec, sector, size=15):
 def tesscut_photometry(path, ra=None, dec=None, ap_sigma=3.0, quality_zero=True):
     """Apertúrna fotometria z výrezu FFI: apertúra = súvislá oblasť okolo cieľa nad prahom
     (medián obrazu + ap_sigma·σ), pozadie = medián pixelov mimo hviezd v každom snímku.
-    Vracia (t_bjd, mag, err, info). Pre jasné hviezdy a nekontaminované polia."""
+    Vracia (t_bjd, mag, err, info). Pre jasné hviezdy a nekontaminované polia.
+    Čas: BJD_TDB hviezdy (tess_target_time) – TIME výrezu platí pre iný smer v obraze a líši sa
+    o sekundy až desiatky sekúnd. Bez stĺpca TIMECORR ostane TIME a info["time_note"] to povie."""
     from astropy.io import fits
     from scipy import ndimage
     with fits.open(path, memmap=False) as h:
         d = h[1].data; hd0 = h[0].header; hd1 = h[1].header
         flux = np.asarray(d["FLUX"], float)                      # (n, ny, nx)
         ferr = np.asarray(d["FLUX_ERR"], float) if "FLUX_ERR" in d.columns.names else None
-        t = np.asarray(d["TIME"], float) + float(hd1.get("BJDREFI", 2457000)) + float(hd1.get("BJDREFF", 0.0))
+        bjdref = float(hd1.get("BJDREFI", 2457000)) + float(hd1.get("BJDREFF", 0.0))
+        time = np.asarray(d["TIME"], float)
+        t = time + bjdref
+        tc = np.asarray(d["TIMECORR"], float) if "TIMECORR" in d.columns.names else None
+        rt = ra if ra is not None else hd0.get("RA_OBJ")
+        dt_ = dec if dec is not None else hd0.get("DEC_OBJ")
+        if tc is not None and rt is not None and dt_ is not None:
+            ok_t = np.isfinite(time) & np.isfinite(tc)
+            t = np.full(len(time), np.nan)
+            t[ok_t] = tess_target_time(time[ok_t], tc[ok_t], rt, dt_, bjdref)
+            shift = (t[ok_t] - (time[ok_t] + bjdref)) * 86400.0
+            time_note = (f"time of the target (TIMECORR): {shift.min():+.1f} to {shift.max():+.1f} s"
+                         if len(shift) else "time of the target (TIMECORR)")
+        else:
+            time_note = "TIME as given (no TIMECORR or coordinates): off by up to tens of seconds"
         q = np.asarray(d["QUALITY"], int) if "QUALITY" in d.columns.names else np.zeros(len(t), int)
         sector = hd0.get("SECTOR")
+        exposure_s = cadence_s(hd1.get("TIMEDEL"), time - tc if tc is not None else time)
         try:
             from astropy.wcs import WCS
             w = WCS(h[2].header)
@@ -738,7 +793,8 @@ def tesscut_photometry(path, ra=None, dec=None, ap_sigma=3.0, quality_zero=True)
         fe = np.full(len(f), np.nan)
     ok = good & np.isfinite(f) & (f > 0)
     t, f, fe = t[ok], f[ok], fe[ok]
-    info = {"sector": sector, "n_ap": int(ap.sum()), "n": int(len(t))}
+    info = {"sector": sector, "n_ap": int(ap.sum()), "n": int(len(t)), "exposure_s": exposure_s,
+            "time_note": time_note}
     if len(f) == 0:
         return t, f, fe, info
     mag = -2.5 * np.log10(f / np.median(f)) + 10.0

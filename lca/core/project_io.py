@@ -29,7 +29,7 @@ def save_project(project: Project, path: str):
             "name": d.name, "time_system": d.time_system, "value_kind": d.value_kind,
             "band": d.band, "observer": d.observer, "source": d.source, "color": d.color,
             "include": d.include, "time_offset": d.time_offset, "value_offset": d.value_offset,
-            "history": d.history,
+            "history": d.history, "exposure_s": d.exposure_s,
             "t": _arr(d.t), "y": _arr(d.y), "e": _arr(d.e), "active": [bool(x) for x in d.active],
             "t_raw": _arr(d.t_raw), "y_raw": _arr(d.y_raw), "e_raw": _arr(d.e_raw),
         })
@@ -56,7 +56,8 @@ def load_project(path: str) -> Project:
                     include=r["include"], time_offset=r["time_offset"], value_offset=r["value_offset"],
                     active=np.array(r["active"], bool), history=list(r.get("history", [])),
                     t_raw=np.array(r["t_raw"]), y_raw=np.array(r["y_raw"]),
-                    e_raw=None if r["e_raw"] is None else np.array(r["e_raw"]))
+                    e_raw=None if r["e_raw"] is None else np.array(r["e_raw"]),
+                    exposure_s=r.get("exposure_s"))     # starší projekt: kľúč chýba → neznáma
         p.datasets.append(d)
     p.path = path
     return p

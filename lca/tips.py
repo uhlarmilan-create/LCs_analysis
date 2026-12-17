@@ -26,6 +26,14 @@ TIPS = {
                "Brightness offset of the set – aligns zero points of different instruments or filters."),
     "value_kind": ("Magnituda: větší = slabší (osa Y se obrátí). Tok: větší = jasnější.",
                    "Magnitude: larger = fainter (Y axis inverted). Flux: larger = brighter."),
+    "exposure_s": ("Doba, přes kterou je jeden bod průměrem světla (TESS, Kepler: kadence, doplní se sama). "
+                   "SWINGERsim jí rozmaže model křivky. 0 = neznámá: model bez rozmazání, křivka se pro SWINGERsim nebinuje.",
+                   "Time over which one point averages the light (TESS, Kepler: the cadence, filled in automatically). "
+                   "SWINGERsim smears the model curve with it. 0 = unknown: no smearing, the curve is not binned for SWINGERsim."),
+    "sw_bin": ("Spojí vždy n = šířka/expozice sousedních bodů bez mezery stejnými vahami; neúplné skupiny vypadnou. "
+               "Expozice v YAML = okno skupiny. Sady s neznámou expozicí se nebinují.",
+               "Joins n = width/exposure neighbouring points without a gap with equal weights; incomplete groups are dropped. "
+               "The exposure in the YAML is the window of a group. Sets with an unknown exposure are not binned."),
     # ---------------------------------------------------------------- periodogram
     "method_lbl": ("Metoda hledání periody. Najeďte myší na položku v seznamu pro popis.",
                    "Period-search method. Hover over a list item for its description."),

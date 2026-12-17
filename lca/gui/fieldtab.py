@@ -362,7 +362,8 @@ class FieldTab(QWidget):
         star = (mw.project.star.name or "").replace(" ", "").lower()
         if star and star != name.replace(" ", "").lower():
             mw._err(tr("bm_other_star", s=mw.project.star.name)); return
-        ms = [oc.MinTime(it["nm"].time, it["nm"].sigma, it.get("kind") or it["nm"].kind or "p", f"noc:{name}")
+        ms = [oc.MinTime(it["nm"].time, it["nm"].sigma, it.get("kind") or it["nm"].kind or "p", f"noc:{name}",
+                         method=MN.method_label(it["nm"]))
               for it in items if it.get("nm") is not None and it["nm"].complete and np.isfinite(it["nm"].time)]
         if not ms:
             mw.statusBar().showMessage(tr("bm_nomin"), 5000); return

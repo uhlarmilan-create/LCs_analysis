@@ -1,7 +1,10 @@
 """Export pre SWINGERsim (N-body simulátor násobných systémov, M. Uhlár): časy miním (fit.minima),
 svetelné krivky (fit.lc) a kostra konfigurácie fit YAML. Formáty podľa SWINGERsim User Guide
-(kap. Configuration, tab. 59–61): minimá = CSV `pair,type,time,sigma,source,method` s hlavičkou
-`# time_system: ...`; krivka = CSV `time,flux,sigma,segment` (BJD_TDB, normovaný tok)."""
+(kap. Configuration a Exchanging data with other programs): minimá = CSV `pair,type,time,sigma,source,method`
+s hlavičkou `# time_system: ...`; krivka = CSV `time,flux,sigma,segment` (BJD_TDB, normovaný tok).
+
+Jeden záznam fit.lc má jeden filter a jednu dobu expozície (exposure_min), ktorou SWINGERsim
+rozmazáva model. Sady sa preto zapisujú do súborov podľa (filter, expozícia) – write_lcs."""
 from __future__ import annotations
 
 import math
@@ -13,6 +16,34 @@ import numpy as np
 from . import timesys
 
 ACCEPTED_TS = ("BJD_TDB", "HJD_UTC", "JD_UTC")      # časové systémy, ktoré SWINGERsim prečíta
+SW_BANDS = ("U", "B", "V", "R", "I", "TESS", "Gaia_G", "Gaia_BP", "Gaia_RP")   # filtre SWINGERsim (R, I = Cousins)
+SUB_STEP_MIN = 2.0          # najdlhší krok bodov modelu vo vnútri expozície [min] → n_sub
+
+
+def sw_band(band, source=""):
+    """Filter sady → filter SWINGERsim, alebo None (SWINGERsim ho nepozná). Jednopísmenové názvy
+    rozlišujú veľkosť písmen: U B V R I = Johnson-Cousins, malé u g r i z = Sloan (nie sú v SWINGERsim).
+    G / BP / RP sú Gaia len pri zdroji Gaia (alebo s predponou Gaia)."""
+    b = str(band or "").strip()
+    if b in ("U", "B", "V", "R", "I"):
+        return b
+    u = b.upper().replace(" ", "").replace("_", "").replace("-", "")
+    if u in ("TESS", "T"):
+        return "TESS"
+    if u in ("RC", "RCOUSINS", "COUSINSR"):
+        return "R"
+    if u in ("IC", "ICOUSINS", "COUSINSI"):
+        return "I"
+    gaia = u.startswith("GAIA") or "GAIA" in str(source or "").upper()
+    core = u[4:] if u.startswith("GAIA") else u
+    if gaia:
+        return {"G": "Gaia_G", "BP": "Gaia_BP", "GBP": "Gaia_BP", "RP": "Gaia_RP", "GRP": "Gaia_RP"}.get(core)
+    return None
+
+
+def n_sub_for(exposure_min):
+    """Počet bodov modelu v jednej expozícii: krok ≤ SUB_STEP_MIN, 1 až 15 (limit SWINGERsim)."""
+    return int(min(15, max(1, math.ceil(float(exposure_min) / SUB_STEP_MIN - 1e-9))))
 
 
 def _clean(s: str) -> str:
@@ -58,8 +89,9 @@ def write_minima(path, mins, pair="A", time_system="BJD_TDB", ra=None, dec=None,
         for m, tt in zip(use, t):
             s = float(m.sigma) if m.sigma and np.isfinite(m.sigma) else 0.0
             no_err += s <= 0
+            met = getattr(m, "method", "") or ""
             fh.write(f"{_clean(pair)},{'s' if m.kind == 's' else 'p'},{tt:.7f},{s:.7f},"
-                     f"{_clean(m.source or 'LCs_analysis')},LCs_analysis\n")
+                     f"{_clean(m.source or 'LCs_analysis')},{_clean('LCA:' + met) if met else 'LCs_analysis'}\n")
     return len(use), no_err
 
 
@@ -83,69 +115,153 @@ def _flux(d):
     return t, f, s
 
 
-def _bin(t, f, s, width_d):
-    if width_d <= 0 or len(t) < 3:
-        return t, f, s
-    k = np.floor((t - t[0]) / width_d).astype(int)
-    out_t, out_f, out_s = [], [], []
-    for j in np.unique(k):
-        sel = k == j
-        w = 1 / s[sel] ** 2
-        out_t.append(np.sum(w * t[sel]) / w.sum())
-        out_f.append(np.sum(w * f[sel]) / w.sum())
-        # chyba priemeru, ale nie menšia ako rozptyl v koši / √n
-        n = sel.sum()
-        sc = np.std(f[sel], ddof=1) / math.sqrt(n) if n > 2 else 0.0
-        out_s.append(max(1 / math.sqrt(w.sum()), sc))
-    return np.array(out_t), np.array(out_f), np.array(out_s)
+def _exposure(d):
+    """Doba bodu sady [s] alebo None."""
+    try:
+        v = float(getattr(d, "exposure_s", None))
+    except (TypeError, ValueError):
+        return None
+    return v if np.isfinite(v) and v > 0 else None
+
+
+def bin_for_model(t, f, s, exposure_s, width_s):
+    """Binovanie, pri ktorom ostane známe okno bodu: po n = round(width/exposure) susedných bodoch bez
+    medzery (Δt ≤ 1.5 kadencie), rovnaké váhy, neúplné skupiny sa vynechajú. Priemer n susedných
+    expozícií je priemer svetla cez okno od začiatku prvej po koniec poslednej, t. j. dĺžky
+    (t_n − t_1) + expozícia; pri TESS/Kepler (expozícia = kadencia) presne n·expozícia.
+    Vážený priemer by toto okno zdeformoval. Vracia (t, f, sigma, okno [s] = medián skupín)."""
+    t = np.asarray(t, float); f = np.asarray(f, float); s = np.asarray(s, float)
+    n = int(round(width_s / exposure_s)) if exposure_s > 0 else 1
+    if n <= 1 or len(t) < n:
+        return t, f, s, float(exposure_s)
+    dt = np.diff(t)
+    cad = float(np.median(dt[dt > 0])) if np.any(dt > 0) else exposure_s / 86400.0
+    gap = dt > 1.5 * cad
+    out_t, out_f, out_s, win = [], [], [], []
+    i = 0
+    while i + n <= len(t):
+        if np.any(gap[i:i + n - 1]):
+            i += int(np.argmax(gap[i:i + n - 1])) + 1      # začni za medzerou
+            continue
+        sl = slice(i, i + n)
+        out_t.append(float(np.mean(t[sl]))); out_f.append(float(np.mean(f[sl])))
+        sc = float(np.std(f[sl], ddof=1) / math.sqrt(n)) if n > 2 else 0.0
+        out_s.append(max(float(np.sqrt(np.sum(s[sl] ** 2))) / n, sc))
+        win.append((t[i + n - 1] - t[i]) * 86400.0 + exposure_s)
+        i += n
+    if not out_t:
+        return np.array([]), np.array([]), np.array([]), float(n * exposure_s)
+    return np.array(out_t), np.array(out_f), np.array(out_s), float(np.median(win))
+
+
+def _set_points(d, star, bin_min=0.0, P=None, T0=None, phII=0.5, half_window=0.0):
+    """Body jednej sady pre fit.lc: (t BJD_TDB, flux, sigma, okno [s] alebo 0, poznámka)."""
+    t, f, s = _flux(d)
+    ok = np.isfinite(t) & np.isfinite(f) & np.isfinite(s) & (s > 0)
+    t, f, s = t[ok], f[ok], s[ok]
+    if P and T0 is not None and half_window > 0:
+        ph = ((t - T0) / P) % 1.0
+        dp = np.minimum(np.minimum(ph, 1 - ph), np.abs(ph - phII))
+        keep = dp <= half_window
+        t, f, s = t[keep], f[keep], s[keep]
+    note = ""
+    E = _exposure(d)
+    if not len(t):
+        return t, f, s, 0.0, note
+    o = np.argsort(t); t, f, s = t[o], f[o], s[o]
+    if E is None:
+        win = 0.0
+        note = "exposure unknown: written as 0" + (", not binned" if bin_min > 0 else "")
+    elif bin_min > 0:
+        t, f, s, win = bin_for_model(t, f, s, E, bin_min * 60.0)
+    else:
+        win = E
+    if len(t):
+        t, _ts = to_bjd(t, d.time_system, star.ra_deg, star.dec_deg)
+        if _ts != "BJD_TDB":
+            raise ValueError(f"{d.name}: light curves must be BJD_TDB (set the star coordinates)")
+    return t, f, s, float(win), note
+
+
+def _write_lc_file(path, rows, star_name, band=None, exposure_min=None, notes=()):
+    rows = sorted(rows, key=lambda r: r[0])
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(f"# light curve{' of ' + star_name if star_name else ''} exported by LCs_analysis; time BJD_TDB, "
+                 f"flux normalised (median of each set = 1)\n")
+        if band is not None:
+            fh.write(f"# band: {band}; exposure (window of one point): {exposure_min:g} min\n")
+        for nt in notes:
+            fh.write(f"# {nt}\n")
+        fh.write("time,flux,sigma,segment\n")
+        for a, b, c, g in rows:
+            fh.write(f"{a:.7f},{b:.7f},{c:.7f},{g}\n")
 
 
 def write_lc(path, project, bin_min=0.0, P=None, T0=None, phII=0.5, half_window=0.0):
-    """Zahrnuté sady ako fit.lc (time BJD_TDB, flux, sigma, segment = sada). bin_min > 0 binuje;
-    half_window > 0 (fáza) a efemerida = len okná okolo primárnych a sekundárnych miním.
-    Vracia (počet bodov, počet segmentov)."""
+    """Všetky zahrnuté sady do jedného súboru fit.lc (bez ohľadu na filter a expozíciu – pre fit
+    použite write_lcs). bin_min > 0 binuje sady so známou expozíciou (bin_for_model); half_window > 0
+    (fáza) a efemerida = len okná okolo primárnych a sekundárnych miním. Vracia (počet bodov, segmentov)."""
     st = project.star
     rows = []
     segs = 0
     for d in project.datasets:
         if not d.include:
             continue
-        t, f, s = _flux(d)
-        ok = np.isfinite(t) & np.isfinite(f) & np.isfinite(s) & (s > 0)
-        t, f, s = t[ok], f[ok], s[ok]
-        if P and T0 is not None and half_window > 0:
-            ph = ((t - T0) / P) % 1.0
-            dp = np.minimum(np.minimum(ph, 1 - ph), np.abs(ph - phII))
-            keep = dp <= half_window
-            t, f, s = t[keep], f[keep], s[keep]
+        t, f, s, _w, _n = _set_points(d, st, bin_min, P, T0, phII, half_window)
         if not len(t):
             continue
-        o = np.argsort(t); t, f, s = t[o], f[o], s[o]
-        t, f, s = _bin(t, f, s, bin_min / 1440.0)
-        t, _ts = to_bjd(t, d.time_system, st.ra_deg, st.dec_deg)
-        if _ts != "BJD_TDB":
-            raise ValueError(f"{d.name}: light curves must be BJD_TDB (set the star coordinates)")
         segs += 1
         seg = _clean(d.name)[:40]
         rows += [(a, b, c, seg) for a, b, c in zip(t, f, s)]
     if not rows:
         raise ValueError("no light-curve points")
-    rows.sort(key=lambda r: r[0])
-    with open(path, "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(f"# light curve{' of ' + st.name if st.name else ''} exported by LCs_analysis; time BJD_TDB, "
-                 f"flux normalised (median of each set = 1)"
-                 f"{f', binned {bin_min:g} min' if bin_min > 0 else ''}"
-                 f"{f', windows +-{half_window:g} phase around minima' if half_window > 0 else ''}\n")
-        fh.write("time,flux,sigma,segment\n")
-        for a, b, c, g in rows:
-            fh.write(f"{a:.7f},{b:.7f},{c:.7f},{g}\n")
+    _write_lc_file(path, rows, st.name)
     return len(rows), segs
 
 
+def write_lcs(folder, base, pair, project, bin_min=0.0, P=None, T0=None, phII=0.5, half_window=0.0):
+    """Zahrnuté sady ako súbory fit.lc, jeden na (filter SWINGERsim, okno bodu). Okno = expozícia sady,
+    pri binovaní okno skupiny bodov (bin_for_model); neznáma expozícia → 0 (model bez rozmazania).
+    Sady vo filtri, ktorý SWINGERsim nepozná, sa vynechajú. Vracia (záznamy, vynechané, poznámky):
+    záznam = dict(file, band, exposure_min, n_sub, n, segments, sets); vynechané = [(sada, "band"|"empty",
+    filter)]; poznámky = [(sada, "unknown"|"unknown_nobin")] – sady s neznámou expozíciou."""
+    st = project.star
+    groups, skipped, notes = {}, [], []
+    for d in project.datasets:
+        if not d.include:
+            continue
+        band = sw_band(d.band, d.source)
+        if band is None:
+            skipped.append((d.name, "band", d.band or "?"))
+            continue
+        t, f, s, win, note = _set_points(d, st, bin_min, P, T0, phII, half_window)
+        if note:
+            notes.append((d.name, "unknown_nobin" if "not binned" in note else "unknown"))
+        if not len(t):
+            skipped.append((d.name, "empty", d.band))
+            continue
+        exp_min = round(win / 60.0, 4)
+        seg = _clean(d.name)[:40]
+        g = groups.setdefault((band, exp_min), {"rows": [], "sets": [], "notes": []})
+        g["rows"] += [(a, b, c, seg) for a, b, c in zip(t, f, s)]
+        g["sets"].append(d.name)
+        if note:
+            g["notes"].append(f"{d.name}: {note}")
+    entries = []
+    for (band, exp_min), g in sorted(groups.items()):
+        name = f"lc_{_clean(base)}_{_clean(pair)}_{band}_{exp_min:.4g}min.csv"
+        path = os.path.join(folder, name)
+        _write_lc_file(path, g["rows"], st.name, band, exp_min, g["notes"])
+        entries.append({"file": path, "band": band, "exposure_min": exp_min, "n_sub": n_sub_for(exp_min),
+                        "n": len(g["rows"]), "segments": len(g["sets"]), "sets": list(g["sets"])})
+    return entries, skipped, notes
+
+
 def write_config(path, star, pairs, minima_file, lc_file=None, P3=None, e=None, time_system="BJD_TDB",
-                 exposure_min=0.0, band="TESS"):
+                 exposure_min=0.0, band="TESS", lc=None):
     """Kostra konfigurácie SWINGERsim (`swingersim fit`). pairs = {meno: perióda}; 1 pár → custom trojhviezda
-    {out: [A, m3]}, 2 páry → 2+2. Hmotnosti a vonkajšia dráha sú zástupné hodnoty na doplnenie."""
+    {out: [A, m3]}, 2 páry → 2+2. Hmotnosti a vonkajšia dráha sú zástupné hodnoty na doplnenie.
+    lc = záznamy z write_lcs (každý so svojím filtrom, exposure_min a n_sub); inak jeden lc_file."""
     names = list(pairs)
     if len(names) not in (1, 2):
         raise ValueError("1 or 2 pairs")
@@ -170,8 +286,15 @@ def write_config(path, star, pairs, minima_file, lc_file=None, P3=None, e=None, 
     L += ["fit:", f"  minima: {os.path.basename(minima_file)}", f"  time_system: {time_system}"]
     if star.ra_deg is not None and star.dec_deg is not None:
         L.append(f"  coordinates: {{ra_deg: {star.ra_deg:.6f}, dec_deg: {star.dec_deg:.6f}}}")
-    if lc_file:
-        L += ["  lc:", f"    - {{file: {os.path.basename(lc_file)}, band: {band}, exposure_min: {exposure_min:g}}}"]
+    if lc is None and lc_file:
+        lc = [{"file": lc_file, "band": band, "exposure_min": exposure_min, "n_sub": n_sub_for(exposure_min)}]
+    if lc:
+        L.append("  lc:")
+        for x in lc:
+            if x["band"] not in SW_BANDS:
+                raise ValueError(f"band {x['band']} is not a SWINGERsim passband")
+            L.append(f"    - {{file: {os.path.basename(x['file'])}, band: {x['band']}, "
+                     f"exposure_min: {float(x['exposure_min']):g}, n_sub: {int(x['n_sub'])}}}")
     L += ["  stage1:", "    pairs: {" + ", ".join(
         f"{n}: [lite{', apsidal' if (e and e > 0 and n == names[0]) else ''}]" for n in names) + "}"]
     if len(names) == 2:
@@ -185,7 +308,8 @@ def write_config(path, star, pairs, minima_file, lc_file=None, P3=None, e=None, 
 
 def read_model(path):
     """Výsledok SWINGERsim späť do O−C ako časy miním modelu (BJD_TDB). Číta stage1_oc.csv
-    (time − residual_d), stage2_residuals.csv (model_bjd) aj stage2_predictions.csv (bjd_tdb).
+    (time − residual_d), stage2_residuals.csv (model_bjd), stage1_predictions.csv (time_bjd_tdb)
+    aj stage2_predictions.csv (bjd_tdb).
     Vracia zoznam (čas modelu, 'p'|'s', pár, je_predpoveď)."""
     import csv
     with open(path, encoding="utf-8") as fh:
@@ -211,6 +335,8 @@ def read_model(path):
             t, pred = num(r, "time") - num(r, "residual_d"), False
         elif "bjd_tdb" in keys and "o_minus_model_min" not in keys:
             t, pred = num(r, "bjd_tdb"), True
+        elif "time_bjd_tdb" in keys:
+            t, pred = num(r, "time_bjd_tdb"), True
         else:
             raise ValueError(f"{path}: not a SWINGERsim O-C / residual / prediction table")
         if np.isfinite(t):

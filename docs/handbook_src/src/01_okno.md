@@ -79,6 +79,7 @@ Dlouhé výpočty běží na pozadí; okno přitom reaguje a výpočet lze zruš
 | **Pozorovatel** | Jméno nebo kód pozorovatele (přenáší se do exportů minim). |
 | **Δt [d]** | Posun času celé sady. Použijte jen při známé chybě časové značky (např. nesprávně nastavené hodiny). |
 | **Δjas** | Posun jasnosti celé sady (mag nebo tok). Ruční alternativa k normalizaci. |
+| **Expozice bodu [s]** | Doba, přes kterou je jeden bod průměrem světla. U TESS a Kepler se vyplní sama (kadence z FITS), jinak 0 = neznámá. Používá ji export pro SWINGERsim (kap. 14.5) – model křivky se jí rozmaže. Binovaná sada ji ztrácí (okno bodu není známé). |
 | **Jasnost** | `magnituda` nebo `tok` – jak program sadu interpretuje. U toku platí, že větší = jasnější; u magnitud opačně (osa grafu se otočí). |
 | **Barva** | Barva bodů sady ve všech grafech (kliknutím se otevře výběr barvy). |
 | Spodní řádek | Časový systém a počet bodů sady (jen informace). |

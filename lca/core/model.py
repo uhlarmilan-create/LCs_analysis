@@ -41,6 +41,9 @@ class Dataset:
     t_raw: np.ndarray = None
     y_raw: np.ndarray = None
     e_raw: Optional[np.ndarray] = None
+    # doba integrácie jedného bodu [s] (TESS/Kepler: kadencia z FITS, TIMEDEL); None = neznáma.
+    # SWINGERsim ňou rozmazáva model (exposure_min); binovaná sada ju už nemá (okno nie je známe).
+    exposure_s: Optional[float] = None
 
     def __post_init__(self):
         self.t = np.asarray(self.t, dtype=float)

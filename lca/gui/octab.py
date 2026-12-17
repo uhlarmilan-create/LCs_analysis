@@ -128,7 +128,7 @@ class OCTab(QWidget):
 
     def _fit_mins(self):
         """Minimá vstupujúce do fitu: buď použité minimá, alebo priemery p+s (potlačenie škvŕn)."""
-        mins = [oc.MinTime(m.time, m.sigma, m.kind, m.source, m.use) for m in self.mins]
+        mins = [oc.MinTime(m.time, m.sigma, m.kind, m.source, m.use, method=m.method) for m in self.mins]
         if self.cb_avg.isChecked():
             return oc.mean_ps(mins, self.s_t0.value(), self.s_p.value(), self.s_ph.value())
         return mins
@@ -177,7 +177,8 @@ class OCTab(QWidget):
         for m in ms:
             if round(m.time, 5) not in have:
                 # zdroj = sada dát (sektor), z ktorej minimum pochádza → dá sa vypnúť celá naraz
-                self.mins.append(oc.MinTime(m.time, m.sigma, m.kind, f"{src}:{oc.source_for_time(m.time, ranges, name)}"))
+                self.mins.append(oc.MinTime(m.time, m.sigma, m.kind, f"{src}:{oc.source_for_time(m.time, ranges, name)}",
+                                            method="eb-model" if src == "model" else src))
         if fr is not None and not self.mins_had_eph():
             self.s_t0.blockSignals(True); self.s_p.blockSignals(True)
             self.s_t0.setValue(fr.t0); self.s_p.setValue(fr.period); self.s_ph.setValue(fr.p("phII"))
@@ -705,7 +706,7 @@ class OCTab(QWidget):
             self.cb_a.setChecked(False)          # porovnanie si modely vyberá samo; apsidy z priemeru nejdú
         if not self._check():
             return False
-        orig = [oc.MinTime(m.time, m.sigma, m.kind, m.source, m.use) for m in self.mins]
+        orig = [oc.MinTime(m.time, m.sigma, m.kind, m.source, m.use, method=m.method) for m in self.mins]
         mins = self._fit_mins()
         T0, P, ph, inc = self.s_t0.value(), self.s_p.value(), self.s_ph.value(), self.s_inc.value()
         has_s = any(m.kind == "s" and m.use for m in mins)

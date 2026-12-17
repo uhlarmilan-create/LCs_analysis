@@ -549,6 +549,12 @@ def measure(nm: NightMinimum, t, y, e=None, kind="mag", fr=None, P=None, T0=None
     return nm
 
 
+def method_label(nm: NightMinimum) -> str:
+    """Popis metódy času minima z noci: vážený priemer použitých metód, napr. night:kvw+bis+mik."""
+    ok = [k for k, r in (nm.results or {}).items() if getattr(r, "ok", False)]
+    return "night:" + "+".join(ok) if ok else "night"
+
+
 def night_minima(t, y, e=None, kind="mag", fr=None, P=None, T0=None, phII=0.5, min_points=12, n_boot=40):
     """Celý postup: nájdi minimá, zmeraj úplné; neúplné sa vrátia s complete=False (bez merania)."""
     out = locate(t, y, e, kind, P, min_points)
