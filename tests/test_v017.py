@@ -66,6 +66,7 @@ def test_config_and_model_roundtrip(tmp_path):
 
 
 def test_palette_score():
+    pytest.importorskip("PySide6")
     from lca.gui.palette import score, fold
     assert fold("O−C Minimá") == "o-c minima"
     assert score("perioda", "Periodogram › Vypočítat") > 0
@@ -86,6 +87,8 @@ def test_report_builds():
 def test_thin_big_plot():
     import os
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    pytest.importorskip("PySide6")
+    pytest.importorskip("pyqtgraph")
     from PySide6.QtWidgets import QApplication
     app = QApplication.instance() or QApplication([])
     from lca.gui.plots import DataPlot, BIG

@@ -478,3 +478,4 @@ Prvá verzia 1.0 (beta): prehliadka kódu so zameraním na časy miním a prepoj
 - Kostra YAML má riadok `# stellar_model: {atmosphere: mist}` (atmosféry MIST namiesto čierneho telesa, odporúčané pre hviezdy rôznych teplôt).
 - Vyžaduje SWINGERsim s modelovými atmosférami (kapitola *Model atmospheres*); starší SWINGERsim filtre Kepler, SDSS a PS odmietne.
 - Testy: `tests/test_v0191.py` rozšírené (mapovanie filtrov, súbor Kepler 29,425 min s n_sub 15).
+- Testy `test_palette_score` a `test_thin_big_plot` (`tests/test_v017.py`) sa bez PySide6 preskočia (`pytest.importorskip`), ako ostatné testy GUI; predtým v prostredí bez GUI (napr. `.venv` SWINGERsimu) zlyhali s `ModuleNotFoundError`.
